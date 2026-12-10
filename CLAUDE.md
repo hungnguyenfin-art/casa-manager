@@ -1,0 +1,25 @@
+# Quy tắc làm việc cho dự án CASA Manager
+
+## Trước khi làm
+1. Đọc [`docs/ke-hoach-app-store.md`](docs/ke-hoach-app-store.md) để biết việc đang ở giai đoạn nào và các quyết định đã chốt.
+2. `git pull` từ `origin main` trước khi sửa.
+
+## Nguồn code
+- **Sửa ở `claude-artifact/index.html`** (bản gốc), rồi chạy `python3 scripts/build_www.py` để cập nhật `www/index.html`. Không sửa tay `www/index.html`.
+- Sửa bản Claude thì cập nhật cả artifact trên Claude lẫn file trong repo.
+
+## Quy tắc nghiệp vụ (không tự ý đổi)
+- Chỉ tính dòng có **GL = 421100000** (tài khoản thanh toán). CASA cuối kỳ = cột **Số tiền nguyên tệ**.
+- Nhận diện cán bộ bằng **MISCODE (AC1_SEGMT)**; tên (AC1_SEGMT_DESC) chỉ để đối chiếu, chỉ ghép theo tên khi thiếu MISCODE.
+- Số tài khoản = **TK KH có liên quan**; trùng CIF + số tài khoản thì không cộng.
+- Biến động = CK kỳ này − CK kỳ trước gần nhất (kỳ cũ có CASA bình quân thì dùng bình quân).
+- Không thay đổi số liệu nguồn; hiển thị triệu đồng, 2 chữ số thập phân; Excel sheet “Cán bộ bán hàng”: top 10 KH số dư lớn nhất gộp 1 cột, tỷ đồng.
+- Không đưa dữ liệu khách hàng thật vào repo hay dữ liệu demo.
+
+## Mỗi lần cập nhật: kiểm tra rồi đẩy lên GitHub
+1. `node --check` phần script; Playwright các luồng bị ảnh hưởng (nhập file, báo cáo, xuất Excel), cả bản `www/` khi **chặn mạng**.
+2. Supabase/phân quyền: chạy bộ test RLS (khi đã có).
+3. Cập nhật file tiến độ trong `docs/tien-do/` (đã thử gì, chưa thử gì, ví dụ chưa build Xcode).
+4. Commit ghi rõ đã sửa và đã kiểm tra gì, push `origin main`.
+
+Viết tài liệu và giao diện bằng tiếng Việt.

@@ -1,0 +1,29 @@
+:root{--p:#5B2D90;--p2:#7A4DB8;--acc:#F2A900;--bg:#F6F3FA;--card:#fff;--ink:#1D1526;--mut:#6B6375;--line:#E4DCEF;--ok:#1F8A5B;--warn:#C62F3B}
+@media (prefers-color-scheme:dark){:root{--p2:#A77EE0;--bg:#141018;--card:#1F1927;--ink:#EFE9F6;--mut:#A79FB3;--line:#352B42}}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--p);color:#fff;padding:20px 16px}
+header .in,main,footer .in{max-width:820px;margin:0 auto}
+header a.brand{color:#fff;text-decoration:none;font-weight:800;font-size:20px;display:inline-flex;gap:8px;align-items:center}
+header p{margin:4px 0 0;opacity:.85;font-size:14px}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+nav a{color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:8px 12px;border-radius:999px;background:rgba(255,255,255,.12);min-height:40px;display:inline-flex;align-items:center}
+nav a[aria-current=page]{background:#fff;color:var(--p)}
+main{padding:20px 16px 40px}
+h1{font-size:26px;line-height:1.25;margin:4px 0 6px}
+h2{font-size:19px;margin:28px 0 8px;color:var(--p2)}
+h3{font-size:16px;margin:18px 0 6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin:14px 0}
+.meta{color:var(--mut);font-size:14px}
+a{color:var(--p2)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{border-bottom:1px solid var(--line);text-align:left;padding:8px 6px;vertical-align:top}
+th{color:var(--mut);font-weight:600}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.grid .card{margin:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 18px;border-radius:12px;background:var(--p);color:#fff;text-decoration:none;font-weight:700}
+.note{border-left:4px solid var(--acc);padding:10px 14px;background:var(--card);border-radius:8px}
+details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:8px 0}
+summary{cursor:pointer;font-weight:600;min-height:28px}
+footer{border-top:1px solid var(--line);padding:18px 16px;color:var(--mut);font-size:14px}
+footer a{margin-right:12px}

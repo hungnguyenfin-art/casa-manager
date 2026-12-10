@@ -1,0 +1,59 @@
+# Build iOS trên máy Mac đám mây của Codemagic (không cần máy Mac riêng)
+# và tự đẩy bản build lên TestFlight / App Store Connect.
+#
+# Trước khi chạy lần đầu (xem docs/ke-hoach-app-store.md, mục 4):
+#   1. Tạo App ID (Bundle ID) trên developer.apple.com trùng với appId trong capacitor.config.json
+#   2. Tạo app trong App Store Connect với Bundle ID đó
+#   3. Tạo App Store Connect API Key (vai trò App Manager) và thêm vào Codemagic,
+#      đặt tên đúng "CASA ASC Key" (hoặc sửa tên ở dòng integrations bên dưới)
+#   4. Kết nối repo này vào Codemagic, bấm Start new build → chọn workflow ios-appstore
+workflows:
+  ios-appstore:
+    name: CASA Manager – iOS (TestFlight)
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: CASA ASC Key           # tên khoá API bạn đặt trong Codemagic
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: vn.casamanager.app   # phải trùng appId trong capacitor.config.json
+      node: 20
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Cài thư viện
+        script: npm ci || npm install
+      - name: Tạo bản www từ bản Claude
+        script: python3 scripts/build_www.py
+      - name: Tạo project iOS
+        script: |
+          [ -d ios ] || npx cap add ios
+          npx cap sync ios
+      - name: Icon, tên app và khai báo mã hoá
+        script: |
+          cp resources/icon-1024.png ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png
+          PL=ios/App/App/Info.plist
+          /usr/libexec/PlistBuddy -c "Delete :ITSAppUsesNonExemptEncryption" $PL 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" $PL
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName 'CASA Manager'" $PL
+          /usr/libexec/PlistBuddy -c "Delete :CFBundleDevelopmentRegion" $PL 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :CFBundleDevelopmentRegion string vi" $PL
+      - name: Ký ứng dụng
+        script: xcode-project use-profiles
+      - name: Đặt số build
+        script: |
+          cd ios/App
+          agvtool new-version -all $(($BUILD_NUMBER + 1))
+      - name: Build file .ipa
+        script: |
+          xcode-project build-ipa \
+            --workspace ios/App/App.xcworkspace \
+            --scheme App
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true

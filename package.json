@@ -1,0 +1,19 @@
+{
+  "name": "casa-manager",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CASA Manager – quản lý, phân tích và báo cáo CASA cho chi nhánh ngân hàng",
+  "scripts": {
+    "build:www": "python3 scripts/build_www.py",
+    "sync": "python3 scripts/build_www.py && cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "^7.6.11",
+    "@capacitor/filesystem": "^7.1.9",
+    "@capacitor/ios": "^7.6.11",
+    "@capacitor/share": "^7.0.4"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.6.11"
+  }
+}

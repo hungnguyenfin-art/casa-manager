@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TPBANK CASA MANAGER</title>
+<meta name="claude:search" content="Ứng dụng quản lý, phân tích và lập báo cáo CASA (tiền gửi không kỳ hạn) cho một chi nhánh ngân hàng, giao diện tiếng Việt màu tím. Người dùng nhập file Excel hoặc CSV theo kỳ, kiểm tra dữ liệu, xem tổng quan, báo cáo theo chuyên viên, top khách hàng biến động, và xuất Excel, PDF hoặc poster. Dạng fintech dashboard có phân quyền ADMIN, MANAGER và STAFF.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap">
+<style>
+/* VOICE: bảng điều hành ngân hàng — chính xác, gọn, tin cậy
+   IDEA: tờ poster CASA của chi nhánh biến thành bảng số sống
+   PICTURE: dải tím TPBank với KPI lớn, biểu đồ BQ/CK và biến động theo chuyên viên
+   COLOUR+TYPE: tím #5B2D90 chủ đạo, xanh lá tăng, đỏ giảm; Be Vietnam Pro
+   LAYOUT: thanh điều hướng trái (máy tính), tab cuộn ngang (điện thoại) */
+:root{color-scheme:light dark;--bg:light-dark(#F5F2F9,#120E17);--card:light-dark(#FFFFFF,#1D1724);--ink:light-dark(#1E1529,#EEE9F4);--mute:light-dark(#6B6178,#A79DB4);--line:light-dark(#E6DFEE,#332A3E);--p:#5B2D90;--pl:light-dark(#EFE7F8,#2C2140);--pt:light-dark(#5B2D90,#C7A8EE);--up:light-dark(#15803D,#4ADE80);--dn:light-dark(#DC2626,#F87171);--upb:light-dark(#E7F6EC,#14301F);--dnb:light-dark(#FDECEC,#3A1A1A);--gold:#F2A900}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Be Vietnam Pro",Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{margin:0;line-height:1.15;text-wrap:balance}h2{font-size:22px}h3{font-size:16px}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.up{color:var(--up)}.dn{color:var(--dn)}.mute{color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.boot{display:grid;place-items:center;min-height:100vh;color:var(--mute)}
+.shell{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
+.side{background:var(--p);color:#fff;padding:20px 14px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:4px}
+.brand{font-weight:800;font-size:19px;letter-spacing:.2px;padding:4px 10px 18px;line-height:1.2}.brand small{display:block;font-weight:500;font-size:12px;opacity:.75}
+.nav a{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none;padding:11px 12px;border-radius:10px;opacity:.85;min-height:44px}
+.nav a:hover{background:#ffffff1a;opacity:1}.nav a.on{background:#fff;color:var(--p);opacity:1;font-weight:700}
+.side .foot{margin-top:auto;font-size:12px;opacity:.7;padding:10px}
+.top{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding:16px max(3vw,16px);background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.top .ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.main{padding:20px max(3vw,16px) 60px;display:grid;gap:18px;align-content:start;max-width:1320px}
+.mtabs{display:none}
+select,input[type=text],input[type=month],input[type=search]{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-height:44px}
+select:focus-visible,input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.btn{border:0;border-radius:10px;padding:10px 16px;min-height:44px;background:var(--p);color:#fff;font-weight:600;cursor:pointer;display:inline-flex;gap:8px;align-items:center;justify-content:center}
+.btn.ghost{background:var(--pl);color:var(--pt)}.btn.danger{background:var(--dn);color:#fff}.btn:disabled{opacity:.45;cursor:not-allowed}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+.card>header{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:baseline;margin-bottom:12px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.chip{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;background:var(--pl);color:var(--pt);white-space:nowrap}
+.chip.demo{background:var(--gold);color:#2a1a00}.chip.up{background:var(--upb);color:var(--up)}.chip.dn{background:var(--dnb);color:var(--dn)}
+.demo-bar{background:var(--gold);color:#2a1a00;padding:8px max(3vw,16px);font-weight:600;font-size:14px}
+@media(max-width:900px){.shell{grid-template-columns:minmax(0,1fr)}.side{display:none}.mtabs{display:flex;gap:6px;overflow-x:auto;padding:8px 12px;background:var(--p);position:sticky;top:0;z-index:6}.mtabs a{flex:none;color:#fff;text-decoration:none;padding:9px 13px;border-radius:99px;font-size:14px;min-height:40px;display:flex;align-items:center}.mtabs a.on{background:#fff;color:var(--p);font-weight:700}.top{position:static}.grid2{grid-template-columns:minmax(0,1fr)}}
+</style>
+<style>
+.hero{background:var(--p);color:#fff;border-radius:20px;padding:22px;display:grid;gap:16px}
+.hero h1{font-size:clamp(24px,3.4vw,36px);font-weight:800}.hero p{margin:0;opacity:.85}
+.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.kpi{background:#ffffff14;border:1px solid #ffffff2a;border-radius:14px;padding:14px}
+.kpi .l{font-size:13px;opacity:.85}.kpi .v{font-size:clamp(18px,1.9vw,26px);font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kpi .s{font-size:12px;opacity:.8}
+.kpi .v.up{color:#86EFAC}.kpi .v.dn{color:#FCA5A5}
+@media(max-width:1100px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:600px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.bars{display:grid;gap:10px}
+.brow{display:grid;grid-template-columns:150px minmax(0,1fr);gap:10px;align-items:center}
+.brow .n{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.track{display:grid;gap:3px}.bar{height:12px;border-radius:6px;display:flex;align-items:center}.bar span{font-size:11px;margin-left:calc(100% + 6px);white-space:nowrap;color:var(--mute);font-variant-numeric:tabular-nums}
+.div{position:relative;height:22px;background:linear-gradient(var(--line),var(--line)) center/1px 100% no-repeat}
+.div i{position:absolute;top:4px;height:14px;border-radius:4px}.div b{position:absolute;top:2px;font-size:11px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--mute)}.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+@media(max-width:600px){.brow{grid-template-columns:minmax(0,1fr)}}
+</style>
+<style>
+table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:left;font-size:12px;color:var(--mute);font-weight:600;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}tr.click{cursor:pointer}tr.click:hover td{background:var(--pl)}
+th.num{text-align:right}.sortbtn{background:none;border:0;padding:4px 6px;margin:-4px -6px;font:inherit;font-size:12px;font-weight:700;color:var(--pt);cursor:pointer;border-radius:6px;white-space:nowrap}.sortbtn:hover{background:var(--pl)}.scroll{overflow-x:auto}
+.empty{text-align:center;padding:40px 16px;color:var(--mute)}
+.drop{border:2px dashed var(--line);border-radius:14px;padding:26px;text-align:center;display:grid;gap:8px;justify-items:center}.drop.over{border-color:var(--p);background:var(--pl)}
+.steps{display:flex;flex-wrap:wrap;gap:8px}.steps span{padding:6px 12px;border-radius:99px;background:var(--pl);color:var(--pt);font-size:13px}.steps span.on{background:var(--p);color:#fff}
+.map{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}.map label{display:grid;gap:4px;font-size:13px;font-weight:600}
+.msg{border-radius:12px;padding:10px 14px;font-size:14px}.msg.err{background:var(--dnb);color:var(--dn)}.msg.ok{background:var(--upb);color:var(--up)}.msg.warn{background:light-dark(#FFF6DB,#3A2E10);color:light-dark(#8A5A00,#F5C451)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.stat{background:var(--pl);border-radius:12px;padding:10px 12px}.stat b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}.row label{display:grid;gap:4px;font-size:13px;font-weight:600}
+.dlg{position:fixed;inset:0;background:#0008;display:grid;place-items:center;z-index:50;padding:16px}.dlg>div{background:var(--card);border-radius:16px;padding:22px;max-width:520px;width:100%;display:grid;gap:14px;max-height:90vh;overflow:auto}
+.toasts{position:fixed;right:16px;bottom:16px;display:grid;gap:8px;z-index:60;max-width:min(420px,calc(100vw - 32px))}
+.toast{background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:12px;font-size:14px;box-shadow:0 8px 24px #0003;animation:tin .25s ease}.toast.err{background:var(--dn);color:#fff}
+@keyframes tin{from{transform:translateY(10px);opacity:0}}
+.spin{width:18px;height:18px;border:3px solid #fff6;border-top-color:#fff;border-radius:50%;animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+.pergrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,440px),1fr));gap:14px}.perc{border:1px solid var(--line);border-radius:14px;padding:14px}.perc table{font-size:13px}.perc td,.perc th{padding:6px}
+.mini{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+pre{background:light-dark(#1E1529,#0B080F);color:#EDE6F7;padding:14px;border-radius:12px;font-size:12.5px;max-height:420px;overflow:auto}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:8em;margin-inline-start:-8.5em;color:var(--mute);font-size:12px}.stack td:empty{display:none}}
+</style>
+<style>
+/* Vùng in (PDF/poster): màu cố định để xuất ảnh ổn định */
+.paper{background:#fff;color:#1E1529;width:100%;max-width:820px;margin:0 auto;font-family:"Be Vietnam Pro",sans-serif}
+.paper .ph{background:#5B2D90;color:#fff;padding:24px 26px}.paper .ph h2{font-size:26px;font-weight:800}.paper .ph p{margin:4px 0 0;opacity:.85;font-size:13px}
+.paper .pk{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:18px 26px}.paper .pk div{border:1px solid #E6DFEE;border-radius:12px;padding:10px 12px}.paper .pk span{font-size:11px;color:#6B6178;display:block}.paper .pk b{font-size:19px;white-space:nowrap}
+.paper .ps{padding:4px 26px 16px}.paper .ps h3{color:#5B2D90;font-size:15px;margin:10px 0 8px}
+.paper table{font-size:11.5px}.paper td,.paper th{padding:5px 6px;border-bottom:1px solid #EEE8F4;color:#1E1529}.paper .u{color:#15803D}.paper .d{color:#DC2626}
+.paper .pf{padding:12px 26px;font-size:11px;color:#6B6178;border-top:1px solid #EEE8F4}
+.paper .wm{background:#F2A900;color:#2a1a00;font-weight:700;text-align:center;padding:6px;font-size:12px}
+.poster{aspect-ratio:3/4;display:flex;flex-direction:column}.poster .ph{padding:30px}.poster .ph h2{font-size:34px}.poster .big{font-size:44px;font-weight:800;color:#5B2D90;padding:10px 30px 0}
+.poster .rank{display:grid;gap:7px;padding:8px 30px}.poster .rank div{display:grid;grid-template-columns:28px 1fr auto;gap:8px;align-items:center;font-size:13px}.poster .rank em{font-style:normal;background:#5B2D90;color:#fff;border-radius:50%;width:24px;height:24px;display:grid;place-items:center;font-size:12px;font-weight:700}
+@media(max-width:600px){.paper .pk{grid-template-columns:repeat(2,1fr)}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<div id="root"><div class="boot">Đang tải TPBANK CASA MANAGER…</div></div>
+
+<script type="text/plain" id="sql">
+-- TPBANK CASA MANAGER – Supabase schema (giai đoạn 5–6)
+-- Chạy toàn bộ trong Supabase SQL Editor. Không chứa mật khẩu hay khoá bí mật.
+
+create type app_role as enum ('ADMIN','MANAGER','STAFF');
+
+-- 1. Employees: danh mục chuyên viên, khoá = MISCODE
+create table public.employees (
+  miscode    text primary key check (miscode ~ '^D[0-9]{8}$'),
+  full_name  text not null,
+  active     boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+-- 2. UserRoles: gắn tài khoản đăng nhập với vai trò (STAFF bắt buộc có MISCODE)
+create table public.user_roles (
+  user_id  uuid primary key references auth.users(id) on delete cascade,
+  role     app_role not null,
+  miscode  text references public.employees(miscode),
+  check (role <> 'STAFF' or miscode is not null)
+);
+
+-- 3. ReportingPeriods: mỗi tháng một kỳ
+create table public.reporting_periods (
+  id          text primary key check (id ~ '^[0-9]{4}-[0-9]{2}$'),
+  source_file text,
+  source_unit text not null check (source_unit in ('dong','trieu')),
+  is_demo     boolean not null default false,
+  imported_by uuid references auth.users(id) default auth.uid(),
+  imported_at timestamptz not null default now()
+);
+
+-- 4. CASARecords: dòng KKH hợp lệ, giữ nguyên số liệu nguồn
+create table public.casa_records (
+  id            bigint generated always as identity primary key,
+  period_id     text not null references public.reporting_periods(id) on delete cascade,
+  miscode       text not null references public.employees(miscode),
+  cif           text not null,
+  customer_name text,
+  account_no    text,
+  product_type  text,          -- Loại TK trong file nguồn (nếu có)
+  gl_code       text,          -- Mã tài khoản GL (nếu lọc KKH theo GL)
+  check (product_type is not null or gl_code is not null),
+  casa_avg      numeric(22,2) not null,
+  casa_end      numeric(22,2) not null
+);
+create unique index casa_records_uq on public.casa_records (period_id, cif, coalesce(account_no,''), miscode);
+create index on public.casa_records (period_id, miscode);
+
+-- 5. CustomerMovements: tổng hợp theo khách hàng (không cộng trùng)
+create view public.customer_movements with (security_invoker = true) as
+select period_id, miscode, cif,
+       max(customer_name) as customer_name,
+       sum(casa_avg) as casa_avg,
+       sum(casa_end) as casa_end,
+       sum(casa_end) - sum(casa_avg) as movement
+from public.casa_records
+group by period_id, miscode, cif;
+
+-- 6. AuditLogs
+-- Danh sách mã GL được tính là KKH (ADMIN quản lý)
+create table public.kkh_gl_codes (
+  code text primary key,
+  note text
+);
+
+create table public.audit_logs (
+  id         bigint generated always as identity primary key,
+  user_id    uuid not null default auth.uid(),
+  action     text not null,
+  detail     jsonb,
+  created_at timestamptz not null default now()
+);
+
+-- Hàm phân quyền
+create or replace function public.my_role() returns app_role
+language sql stable security definer set search_path = public as $$
+  select role from public.user_roles where user_id = auth.uid()
+$$;
+create or replace function public.my_miscode() returns text
+language sql stable security definer set search_path = public as $$
+  select miscode from public.user_roles where user_id = auth.uid()
+$$;
+
+-- Bật Row Level Security
+alter table public.employees         enable row level security;
+alter table public.user_roles        enable row level security;
+alter table public.reporting_periods enable row level security;
+alter table public.casa_records      enable row level security;
+alter table public.audit_logs        enable row level security;
+alter table public.kkh_gl_codes      enable row level security;
+create policy gl_read on public.kkh_gl_codes for select to authenticated using (public.my_role() is not null);
+create policy gl_admin on public.kkh_gl_codes for all to authenticated
+  using (public.my_role() = 'ADMIN') with check (public.my_role() = 'ADMIN');
+
+-- Employees: ADMIN/MANAGER xem tất cả, STAFF chỉ xem chính mình; chỉ ADMIN sửa
+create policy emp_read on public.employees for select to authenticated
+  using (public.my_role() in ('ADMIN','MANAGER') or miscode = public.my_miscode());
+create policy emp_admin on public.employees for all to authenticated
+  using (public.my_role() = 'ADMIN') with check (public.my_role() = 'ADMIN');
+
+-- UserRoles: mỗi người xem vai trò của mình; ADMIN quản lý
+create policy role_self on public.user_roles for select to authenticated
+  using (user_id = auth.uid() or public.my_role() = 'ADMIN');
+create policy role_admin on public.user_roles for all to authenticated
+  using (public.my_role() = 'ADMIN') with check (public.my_role() = 'ADMIN');
+
+-- ReportingPeriods: ai đăng nhập cũng xem được danh sách kỳ; chỉ ADMIN nhập/xoá
+create policy per_read on public.reporting_periods for select to authenticated using (public.my_role() is not null);
+create policy per_admin on public.reporting_periods for all to authenticated
+  using (public.my_role() = 'ADMIN') with check (public.my_role() = 'ADMIN');
+
+-- CASARecords: STAFF chỉ thấy dòng có MISCODE của mình
+create policy casa_read on public.casa_records for select to authenticated
+  using (public.my_role() in ('ADMIN','MANAGER') or miscode = public.my_miscode());
+create policy casa_admin on public.casa_records for all to authenticated
+  using (public.my_role() = 'ADMIN') with check (public.my_role() = 'ADMIN');
+
+-- AuditLogs: ai cũng ghi được nhật ký của chính mình; ADMIN/MANAGER xem
+create policy audit_insert on public.audit_logs for insert to authenticated with check (user_id = auth.uid());
+create policy audit_read on public.audit_logs for select to authenticated using (public.my_role() in ('ADMIN','MANAGER'));
+
+-- Dữ liệu danh mục ban đầu (không có dữ liệu khách hàng)
+insert into public.employees (miscode, full_name) values
+ ('D19961009','Nguyễn Thị Chinh'),('D96951198','Nguyễn Thị Thu Hiền'),('D84668562','Nguyễn Văn Chương'),
+ ('D01800420','Hàn Đức Vũ'),('D02664463','Đào Thị Minh'),('D03837446','Lê Xuân Trường'),
+ ('D88880701','Nguyễn Thị Kim Xuân'),('D09985964','Nguyễn Thị Dung'),('D07200446','Bùi Trung Kiên'),
+ ('D14074796','Vũ Đình Dương');
+
+-- Sau khi tạo tài khoản ADMIN đầu tiên trong Authentication, chạy (thay UUID):
+-- insert into public.user_roles (user_id, role) values ('<UUID-ADMIN>', 'ADMIN');
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/htm@3.1.1/dist/htm.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+{
+const {useState,useEffect,useMemo,useRef}=React;
+const html=htm.bind(React.createElement);
+
+/* ============ DANH MỤC & TIỆN ÍCH ============ */
+const EMP0=[["D19961009","Nguyễn Thị Chinh"],["D96951198","Nguyễn Thị Thu Hiền"],["D84668562","Nguyễn Văn Chương"],["D01800420","Hàn Đức Vũ"],["D02664463","Đào Thị Minh"],["D03837446","Lê Xuân Trường"],["D88880701","Nguyễn Thị Kim Xuân"],["D09985964","Nguyễn Thị Dung"],["D07200446","Bùi Trung Kiên"],["D14074796","Vũ Đình Dương"]].map(([mis,name])=>({mis,name}));
+const VIEWS=[["tong-quan","Tổng quan CASA",["ADMIN","MANAGER","STAFF"]],["du-lieu","Quản lý dữ liệu",["ADMIN"]],["chuyen-vien","Báo cáo chuyên viên",["ADMIN","MANAGER","STAFF"]],["bien-dong","Top biến động",["ADMIN","MANAGER","STAFF"]],["xuat-bao-cao","Xuất báo cáo",["ADMIN","MANAGER"]],["cai-dat","Nhân viên & Supabase",["ADMIN"]]];
+const norm=s=>String(s??"").normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/đ/gi,"d").toLowerCase().replace(/[^a-z0-9]/g,"");
+const nf=new Intl.NumberFormat("vi-VN",{minimumFractionDigits:2,maximumFractionDigits:2});
+const fm=v=>Number.isFinite(v)?nf.format(v):"—";
+const fs=v=>Number.isFinite(v)?(v>0?"+":"")+nf.format(v):"—";
+const fp=v=>Number.isFinite(v)?(v>0?"+":"")+nf.format(v*100)+"%":"—";
+const cls=v=>v>0?"up":v<0?"dn":"";
+const plabel=id=>{const [y,m]=String(id).split("-");return `Tháng ${m}/${y}`};
+const short=n=>{const p=String(n).split(" ");return p.length>2?p.slice(-2).join(" "):n};
+let BL="CASA bình quân",BS="BQ";const setLbl=c=>{if(c){BL=c.bl;BS=c.bs}};
+const prevOf=(ps,id)=>{let r=null;for(const p of ps)if(p.id<id)r=p;return r};
+const nowStr=()=>new Date().toLocaleString("vi-VN");
+const isKKH=t=>{const n=norm(t);return n.includes("kkh")||n.includes("khongkyhan")};
+const glNorm=v=>String(v??"").replace(/\s/g,"").toUpperCase();
+const KKH_GL="421100000";
+const passKKH=o=>o.gl===KKH_GL;
+
+/* Lưu trữ cục bộ (IndexedDB) — sẽ thay bằng Supabase ở giai đoạn 6 */
+const KV={db:null,
+ open(){return new Promise(res=>{try{const r=indexedDB.open("tpb-casa-manager",1);r.onupgradeneeded=()=>r.result.createObjectStore("kv");r.onsuccess=()=>{this.db=r.result;res(true)};r.onerror=()=>res(false)}catch(e){res(false)}})},
+ tx(mode,fn){return new Promise((res,rej)=>{if(!this.db)return res(undefined);try{const t=this.db.transaction("kv",mode);const q=fn(t.objectStore("kv"));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)}catch(e){rej(e)}})},
+ get(k){return this.tx("readonly",s=>s.get(k))},set(k,v){return this.tx("readwrite",s=>s.put(v,k))},del(k){return this.tx("readwrite",s=>s.delete(k))}};
+
+let DL=null;try{window.claude?.use?.("downloads").then(d=>{DL=d}).catch(()=>{})}catch(e){}
+/* Lưu file: Claude (downloads) → app iOS (Capacitor Filesystem + Share) → trình duyệt thường */
+async function nativeSave(filename,data){const C=window.Capacitor;if(!C||!C.isNativePlatform||!C.isNativePlatform())return false;const FS=C.Plugins&&C.Plugins.Filesystem,SH=C.Plugins&&C.Plugins.Share;if(!FS||!SH)return false;
+ const blob=data instanceof Blob?data:new Blob([data]);const b64=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(",")[1]);r.onerror=()=>rej(r.error);r.readAsDataURL(blob)});
+ const w=await FS.writeFile({path:filename,data:b64,directory:"CACHE"});
+ try{await SH.share({title:filename,url:w.uri})}catch(e){if(/cancel/i.test(String(e?.message||e)))throw new Error("Bạn đã huỷ lưu file.");throw e}return true}
+async function saveFile(filename,data){
+ if(DL){try{await DL.save({filename,data});return}catch(e){if(e&&e.code==="declined")throw new Error("Bạn đã huỷ lưu file.");throw new Error(e?.message||"Không lưu được file.")}}
+ if(await nativeSave(filename,data))return;
+ if(window.top!==window)throw new Error("Trình xem hiện tại không cho phép tải file. Hãy mở ứng dụng trên claude.ai bằng trình duyệt.");
+ const url=URL.createObjectURL(data instanceof Blob?data:new Blob([data]));const a=document.createElement("a");a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000)
+}
+
+/* ============ ĐỌC & KIỂM TRA FILE ============ */
+const FIELDS=[
+ {k:"mis",l:"MISCODE cán bộ quản lý (AC1_SEGMT)",req:1,syn:["ac1segmt","miscode","mis","macb","macanbo","manv","mamis"]},
+ {k:"staff",l:"Tên cán bộ quản lý (AC1_SEGMT_DESC)",req:0,syn:["ac1segmtdesc","tencanboquanly","canboquanly","cbql","tenchuyenvien","chuyenvien","tencb","tencanbo","tennv","tennhanvien","nguoiquanly","tenrm","rm"]},
+ {k:"cif",l:"Mã khách hàng (CIF)",req:1,syn:["cif","makh","makhachhang","socif","customerid","cifno"]},
+ {k:"cname",l:"Tên khách hàng",req:0,syn:["tenkh","tenkhachhang","khachhang","customername"]},
+ {k:"gl",l:"Trường GL (lọc 421100000)",req:1,syn:["gl","magl","tkgl","taikhoangl","matkgl","truonggl","glcode","glaccount","sogl","glno"]},
+ {k:"acct",l:"Số tài khoản (TK KH có liên quan)",req:0,syn:["tkkhcolienquan","tkkhlienquan","sotk","sotaikhoan","taikhoan","accountno","account","stk"]},
+ {k:"end",l:"CASA cuối kỳ (Số tiền nguyên tệ)",req:1,syn:["sotiennguyente","nguyente","casacuoiky","casack","soducuoiky","sdck","cuoiky","endbalance","ck"]}];
+function guessMap(hdr){const m={},used=new Set();
+ for(const f of FIELDS){let best=-1;
+  hdr.forEach((h,i)=>{if(used.has(i)||best>=0)return;const n=norm(h);if(!n)return;if(f.syn.some(s=>n===s))best=i});
+  if(best<0)hdr.forEach((h,i)=>{if(used.has(i)||best>=0)return;const n=norm(h);if(n&&f.syn.some(s=>s.length>=4&&n.includes(s)))best=i});
+  m[f.k]=best;if(best>=0)used.add(best)}
+ return m}
+function findHeader(aoa){let bi=0,bs=-1;for(let i=0;i<Math.min(15,aoa.length);i++){const m=guessMap(aoa[i]||[]);const s=Object.values(m).filter(v=>v>=0).length;if(s>bs){bs=s;bi=i}}return bi}
+function parseNum(v){if(typeof v==="number")return Number.isFinite(v)?v:NaN;let s=String(v??"").trim().replace(/\s|vnd|đ/gi,"");if(!s||s==="-")return NaN;let neg=false;if(/^\(.*\)$/.test(s)){neg=true;s=s.slice(1,-1)}
+ const lc=s.lastIndexOf(","),ld=s.lastIndexOf(".");
+ if(lc>-1&&ld>-1)s=lc>ld?s.replace(/\./g,"").replace(",","."):s.replace(/,/g,"");
+ else if(lc>-1){const p=s.split(",");s=(p.length>2||p[p.length-1].length===3)?s.replace(/,/g,""):s.replace(",",".")}
+ else if(ld>-1){const p=s.split(".");if(p.length>2||p[p.length-1].length===3)s=s.replace(/\./g,"")}
+ if(!/^-?\d*\.?\d+$/.test(s))return NaN;const n=Number(s);return neg?-n:n}
+async function readWorkbook(file){const name=file.name.toLowerCase();
+ if(name.endsWith(".csv")||name.endsWith(".txt")){const text=new TextDecoder("utf-8").decode(await file.arrayBuffer());return XLSX.read(text.replace(/^﻿/,""),{type:"string",raw:true})}
+ return XLSX.read(await file.arrayBuffer(),{type:"array"})}
+function validate(aoa,hi,map,emps,flt){
+ const empMap=new Map(emps.map(e=>[e.mis,e.name]));const nameIdx=new Map();for(const e of emps){const k=norm(e.name);nameIdx.set(k,nameIdx.has(k)?"__dup":e.mis)}const rows=[],status=[],seen=new Set(),owner=new Map();let nonKKH=0,blank=0;
+ const g=(r,k)=>map[k]>=0?r[map[k]]:"";
+ for(let i=hi+1;i<aoa.length;i++){const r=aoa[i]||[];const line=i+1;
+  if(!r.some(c=>String(c??"").trim()!=="")){blank++;continue}
+  const o={line,mis:"",staff:String(g(r,"staff")).trim(),cif:String(g(r,"cif")).trim(),cname:String(g(r,"cname")).trim(),acct:String(g(r,"acct")).trim(),type:String(g(r,"type")).trim(),gl:glNorm(g(r,"gl")),avg:null,end:parseNum(g(r,"end"))};
+  const st={...o,st:"ok",note:[]};status.push(st);
+  if(!passKKH(o)){st.st="skip";st.note.push(o.gl?`GL ${o.gl} không phải tài khoản thanh toán — bỏ qua`:"Thiếu GL — bỏ qua");nonKKH++;continue}
+  const rawMis=String(g(r,"mis")).trim().toUpperCase();st.rawMis=rawMis;
+  if(rawMis){if(empMap.has(rawMis))o.mis=rawMis;else{st.st="err";st.note.push(`MISCODE ${rawMis} không có trong danh mục`)}}
+  else{const nk=nameIdx.get(norm(o.staff));
+   if(!o.staff){st.st="err";st.note.push("Thiếu MISCODE và tên cán bộ quản lý")}
+   else if(nk==="__dup"){st.st="err";st.note.push(`Thiếu MISCODE; tên "${o.staff}" trùng nhiều cán bộ`)}
+   else if(nk)o.mis=nk;else{st.st="err";st.note.push(`Thiếu MISCODE; cán bộ "${o.staff}" không có trong danh mục`)}}
+  st.mis=o.mis;
+  if(!o.cif){st.st="err";st.note.push("Thiếu mã khách hàng")}
+  if(!Number.isFinite(o.end)){st.st="err";st.note.push("CASA cuối kỳ không phải số")}
+  if(st.st==="err")continue;
+  const key=map.acct>=0&&o.acct?o.cif+"|"+o.acct:[o.cif,o.mis,o.avg,o.end].join("|");
+  if(seen.has(key)){st.st="dup";st.note.push(map.acct>=0&&o.acct?"Trùng CIF + số tài khoản — không cộng":"Dòng trùng lặp — không cộng");continue}
+  seen.add(key);
+  if(rawMis&&o.staff&&norm(o.staff)!==norm(empMap.get(o.mis))){st.st="warn";st.note.push(`Tên "${o.staff}" khác danh mục (${empMap.get(o.mis)}) — ghép theo MISCODE`)}
+  else if(!rawMis){st.st="warn";st.note.push("Thiếu MISCODE — ghép theo tên cán bộ")}
+  const ow=owner.get(o.cif);if(ow&&ow!==o.mis){st.st="warn";st.note.push(`KH cũng thuộc ${ow}`)}else owner.set(o.cif,o.mis);
+  rows.push({mis:o.mis,cif:o.cif,cname:o.cname,acct:o.acct,type:o.type,gl:o.gl,avg:o.avg,end:o.end})}
+ const c=k=>status.filter(s=>s.st===k).length;
+ return {rows,status,stats:{total:status.length,ok:c("ok"),warn:c("warn"),err:c("err"),dup:c("dup"),skip:nonKKH,blank}}}
+
+/* ============ TÍNH TOÁN CASA ============ */
+function compute(p,mis,prev){
+ if(!p)return null;const f=p.unit==="dong"?1e-6:1;const cm=new Map();const hasAvg=p.hasAvg!==false;
+ for(const r of p.rows){if(mis&&r.mis!==mis)continue;const k=r.mis+"|"+r.cif;let c=cm.get(k);if(!c){c={mis:r.mis,cif:r.cif,name:r.cname,avg:0,end:0,accts:[]};cm.set(k,c)}if(hasAvg)c.avg+=r.avg*f;c.end+=r.end*f;c.accts.push(r)}
+ if(!hasAvg){if(prev){const pc=compute(prev,mis,null);const pm=new Map(pc.customers.map(c=>[c.mis+"|"+c.cif,c]));
+   for(const [k,c] of cm)c.avg=pm.has(k)?pm.get(k).end:0;
+   for(const [k,c] of pm)if(!cm.has(k))cm.set(k,{mis:c.mis,cif:c.cif,name:c.name,avg:c.end,end:0,accts:[],lost:true})}
+  else for(const c of cm.values())c.avg=NaN}
+ const customers=[...cm.values()].map(c=>({...c,diff:c.end-c.avg}));
+ const sm=new Map();for(const c of customers){let s=sm.get(c.mis);if(!s){s={mis:c.mis,cifs:new Set(),avg:0,end:0,inc:0,dec:0};sm.set(c.mis,s)}if(!c.lost)s.cifs.add(c.cif);s.avg+=c.avg;s.end+=c.end;if(c.diff>0)s.inc++;else if(c.diff<0)s.dec++}
+ const staff=[...sm.values()].map(s=>({mis:s.mis,n:s.cifs.size,avg:s.avg,end:s.end,diff:s.end-s.avg,g:s.avg?(s.end-s.avg)/s.avg:NaN,inc:s.inc,dec:s.dec}));
+ const avg=staff.reduce((a,s)=>a+s.avg,0),end=staff.reduce((a,s)=>a+s.end,0);
+ const bl=hasAvg?"CASA bình quân":prev?"CASA CK "+plabel(prev.id).replace("Tháng ",""):"CASA kỳ trước",bs=hasAvg?"BQ":"kỳ trước";
+ return {hasAvg,bl,bs,noBase:!hasAvg&&!prev,customers,staff,tot:{n:new Set(customers.filter(c=>!c.lost).map(c=>c.cif)).size,avg,end,diff:end-avg,g:avg?(end-avg)/avg:NaN}}}
+const topAbs=(arr,n=10)=>arr.filter(c=>Number.isFinite(c.diff)).sort((a,b)=>Math.abs(b.diff)-Math.abs(a.diff)).slice(0,n);
+
+/* ============ DỮ LIỆU DEMO (giả lập, không phải khách hàng thật) ============ */
+function rng(seed){return()=>{seed=(seed*1664525+1013904223)%4294967296;return seed/4294967296}}
+function demoPeriods(emps){const R=rng(20261209);const base=[];let id=1;
+ emps.forEach((e,ei)=>{const n=18+Math.floor(R()*16);for(let j=0;j<n;j++){base.push({mis:e.mis,cif:"DEMO"+String(id).padStart(5,"0"),cname:"KH DEMO "+String(id).padStart(4,"0"),acct:"DEMO-TK-"+id,lvl:(0.3+R()*R()*60)*(1+ei%3*0.3)});id++}});
+ const mk=(pid,drift)=>({id:pid,isDemo:true,unit:"trieu",fileName:"Dữ liệu DEMO tự sinh",importedAt:nowStr(),excluded:0,
+  rows:base.filter(()=>R()>0.06).map(b=>{const a=b.lvl*(1+drift*(R()-.45));const e=a*(1+(R()-.47)*0.9);return {mis:b.mis,cif:b.cif,cname:b.cname,acct:b.acct,type:"KKH",gl:"421100000",avg:Math.round(a*100)/100,end:Math.round(Math.max(0,e)*100)/100}})});
+ return [mk("2026-10",.2),mk("2026-11",.35)]}
+
+/* ============ THÀNH PHẦN GIAO DIỆN ============ */
+function Kpi({l,v,s,c}){return html`<div className="kpi"><div className="l">${l}</div><div className=${"v "+(c||"")} title=${v}>${v}</div>${s&&html`<div className="s">${s}</div>`}</div>`}
+function Empty({children}){return html`<div className="card empty">${children}</div>`}
+function PairBars({staff,name}){const mx=Math.max(1,...staff.flatMap(s=>[s.avg,s.end]));
+ return html`<div className="bars">${staff.map(s=>html`<div className="brow" key=${s.mis}><div className="n" title=${name(s.mis)}>${short(name(s.mis))}</div><div className="track">
+  <div className="bar" style=${{width:Math.max(.5,s.avg/mx*78)+"%",background:"#B79BDB"}}><span>${fm(s.avg)}</span></div>
+  <div className="bar" style=${{width:Math.max(.5,s.end/mx*78)+"%",background:"var(--p)"}}><span>${fm(s.end)}</span></div></div></div>`)}</div>
+ <div className="legend" style=${{marginTop:10}}><span><i style=${{background:"#B79BDB"}}></i>${BL}</span><span><i style=${{background:"var(--p)"}}></i>CASA cuối kỳ</span></div>`}
+function DivBars({items:all,label}){const items=all.filter(s=>Number.isFinite(s.diff));if(!items.length)return html`<p className="mute">Chưa có kỳ trước để tính biến động.</p>`;const mx=Math.max(1e-9,...items.map(s=>Math.abs(s.diff)));
+ return html`<div className="bars">${items.map((s,i)=>{const w=Math.abs(s.diff)/mx*32;const pos=s.diff>=0;
+  return html`<div className="brow" key=${i}><div className="n" title=${label(s)}>${label(s)}</div><div className="div">
+   <i style=${{left:pos?"50%":(50-w)+"%",width:Math.max(.4,w)+"%",background:pos?"var(--up)":"var(--dn)"}}></i>
+   <b className=${pos?"up":"dn"} style=${pos?{left:`calc(${50+w}% + 6px)`}:{right:`calc(${50+w}% + 6px)`}}>${fs(s.diff)}</b></div></div>`})}</div>`}
+function MoverTable({rows,name,onPick,showStaff=true,sortCk,onSortCk}){
+ if(!rows.length)return html`<p className="mute">Không có khách hàng.</p>`;
+ return html`<div className="scroll"><table className="stack"><thead><tr><th>#</th><th>Khách hàng</th>${showStaff&&html`<th>Chuyên viên</th>`}<th className="num">${BL}</th><th className="num">${onSortCk?html`<button className="sortbtn" title="Sắp xếp theo CASA cuối kỳ" aria-label=${"Sắp xếp CASA CK "+(sortCk==="desc"?"từ thấp đến cao":"từ cao đến thấp")} onClick=${onSortCk}>CASA CK ${sortCk==="desc"?"▼":sortCk==="asc"?"▲":"⇅"}</button>`:"CASA CK"}</th><th className="num">Biến động</th></tr></thead><tbody>
+ ${rows.map((c,i)=>html`<tr key=${c.mis+c.cif} className="click" onClick=${()=>onPick&&onPick(c)}><td>${i+1}</td><td><b>${c.name||"(không tên)"}</b><div className="mute" style=${{fontSize:12}}>${c.cif}</div></td>${showStaff&&html`<td>${short(name(c.mis))}</td>`}<td className="num">${fm(c.avg)}</td><td className="num">${fm(c.end)}</td><td className=${"num "+cls(c.diff)}><b>${fs(c.diff)}</b> <span className=${"chip "+cls(c.diff)}>${c.diff>0?"Tăng":c.diff<0?"Giảm":"Không đổi"}</span></td></tr>`)}
+ </tbody></table></div>`}
+function Dialog({d,close}){if(!d)return null;
+ return html`<div className="dlg" role="dialog" aria-modal="true" onClick=${e=>{if(e.target===e.currentTarget)close()}}><div>
+ <h3>${d.title}</h3><div>${d.body}</div>
+ <div className="row" style=${{justifyContent:"flex-end"}}>${d.onOk&&html`<button className="btn ghost" onClick=${close}>Huỷ</button>`}
+ <button className=${"btn "+(d.danger?"danger":"")} onClick=${()=>{close();d.onOk&&d.onOk()}}>${d.ok||"Đóng"}</button></div></div></div>`}
+function CustomerBody({c,name,unitNote}){return html`<div style=${{display:"grid",gap:10}}>
+ <div className="stats"><div className="stat"><span className="mute">${BL}</span><b>${fm(c.avg)}</b></div><div className="stat"><span className="mute">CASA cuối kỳ</span><b>${fm(c.end)}</b></div><div className="stat"><span className="mute">Biến động</span><b className=${cls(c.diff)}>${fs(c.diff)}</b></div></div>
+ <div className="mute" style=${{fontSize:13}}>CIF ${c.cif} · Chuyên viên ${name(c.mis)} (${c.mis}) · ${unitNote}</div>
+ <div className="scroll"><table><thead><tr><th>Tài khoản</th><th>GL</th><th className="num">CK (nguồn)</th></tr></thead><tbody>${c.accts.map((a,i)=>html`<tr key=${i}><td>${a.acct||"—"}</td><td>${a.gl||a.type||"—"}</td><td className="num">${fm(a.end)}</td></tr>`)}</tbody></table></div></div>`}
+
+/* ---------- A. TỔNG QUAN ---------- */
+function Overview({P,calc,name,role,onPick}){
+ if(!calc)return html`<${Empty}>Chưa có kỳ báo cáo nào. ${role==="ADMIN"?"Vào “Quản lý dữ liệu” để nhập file Excel/CSV hoặc nạp dữ liệu DEMO.":"Liên hệ ADMIN để nhập dữ liệu."}<//>`;
+ const {tot,staff}=calc;const rank=[...staff].sort((a,b)=>b.end-a.end);
+ return html`<section className="hero"><div><h1>CASA ${plabel(P.id)}: ${fm(tot.end)} triệu đồng cuối kỳ, ${tot.diff>=0?"tăng":"giảm"} ${fm(Math.abs(tot.diff))} so với ${BL}</h1><p>${role==="STAFF"?"Phạm vi: dữ liệu của bạn":"Phạm vi: toàn chi nhánh"} · Chỉ tính tiền gửi KKH · Đơn vị: triệu đồng ${P.isDemo?"· DỮ LIỆU DEMO":""}</p></div>
+ <div className="kpis"><${Kpi} l="Tổng số khách hàng" v=${tot.n.toLocaleString("vi-VN")} s="khách hàng KKH"/><${Kpi} l=${"Tổng "+BL} v=${fm(tot.avg)} s="triệu đồng"/><${Kpi} l="Tổng CASA cuối kỳ" v=${fm(tot.end)} s="triệu đồng"/><${Kpi} l=${"Chênh lệch CK − "+BS} v=${fs(tot.diff)} c=${cls(tot.diff)} s="triệu đồng"/><${Kpi} l="Tỷ lệ tăng trưởng" v=${fp(tot.g)} c=${cls(tot.g)} s=${"(CK − "+BS+") / "+BS}/></div></section>
+ ${calc.noBase&&html`<p className="msg warn">Kỳ này là kỳ đầu tiên trong lịch sử nên chưa có kỳ trước để tính biến động. Hãy nhập thêm tháng liền trước.</p>`}
+ <div className="grid2"><div className="card"><header><h3>${BL} và cuối kỳ theo chuyên viên</h3><span className="mute">triệu đồng</span></header><${PairBars} staff=${rank} name=${name}/></div>
+ <div className="card"><header><h3>Tăng giảm CASA theo chuyên viên</h3><span className="mute">CK − ${BS}, triệu đồng</span></header><${DivBars} items=${[...staff].sort((a,b)=>b.diff-a.diff)} label=${s=>short(name(s.mis))}/></div></div>
+ ${role!=="STAFF"&&html`<div className="card"><header><h3>Xếp hạng CASA theo chuyên viên</h3><span className="mute">sắp theo CASA cuối kỳ</span></header><div className="scroll"><table className="stack"><thead><tr><th>Hạng</th><th>Chuyên viên</th><th className="num">Số KH</th><th className="num">${BL}</th><th className="num">CASA CK</th><th className="num">Chênh lệch</th><th className="num">Tăng trưởng</th></tr></thead><tbody>
+ ${rank.map((s,i)=>html`<tr key=${s.mis}><td><b>${i+1}</b></td><td><b>${name(s.mis)}</b><div className="mute" style=${{fontSize:12}}>${s.mis}</div></td><td className="num">${s.n}</td><td className="num">${fm(s.avg)}</td><td className="num">${fm(s.end)}</td><td className=${"num "+cls(s.diff)}>${fs(s.diff)}</td><td className=${"num "+cls(s.g)}>${fp(s.g)}</td></tr>`)}</tbody></table></div></div>`}
+ <div className="card"><header><h3>10 khách hàng biến động lớn nhất</h3><span className="mute">theo trị tuyệt đối, giữ dấu tăng/giảm</span></header><${MoverTable} rows=${topAbs(calc.customers)} name=${name} onPick=${onPick}/></div>`}
+
+/* ---------- B. QUẢN LÝ DỮ LIỆU ---------- */
+function DataManager({emps,periods,onImport,onDelete,onDemo,onBackup,onRestore,toast,ask}){
+ const [stage,setStage]=useState(0);const [pid,setPid]=useState("");const [unit,setUnit]=useState("dong");
+ const [wb,setWb]=useState(null);const [fname,setFname]=useState("");const [sheet,setSheet]=useState("");const [hi,setHi]=useState(0);const [map,setMap]=useState({});
+ const [busy,setBusy]=useState(false);const [over,setOver]=useState(false);const [filter,setFilter]=useState("all");const [err,setErr]=useState("");
+ const mode="gl",flt=null;const reqOf=f=>f.req;
+ const fileRef=useRef(null),restRef=useRef(null);
+ const aoa=useMemo(()=>wb&&sheet?XLSX.utils.sheet_to_json(wb.Sheets[sheet],{header:1,raw:true,defval:""}):[],[wb,sheet]);
+ const hdr=aoa[hi]||[];
+ const missing=FIELDS.filter(f=>reqOf(f)&&!(map[f.k]>=0));
+ const noCodes=false;
+ const dupCols=Object.values(map).filter(v=>v>=0).length!==new Set(Object.values(map).filter(v=>v>=0)).size;
+ const res=useMemo(()=>stage>=2&&!missing.length&&!noCodes?validate(aoa,hi,map,emps,flt):null,[stage,aoa,hi,map,emps,flt,mode]);
+ const pickSheet=(w,s)=>{const a=XLSX.utils.sheet_to_json(w.Sheets[s],{header:1,raw:true,defval:""});const h=findHeader(a);setSheet(s);setHi(h);setMap(guessMap(a[h]||[]))};
+ async function load(file){setErr("");if(!file)return;if(!/\.(xlsx|xls|csv|txt)$/i.test(file.name)){setErr("Chỉ hỗ trợ file .xlsx, .xls hoặc .csv");return}
+  setBusy(true);try{const w=await readWorkbook(file);if(!w.SheetNames.length)throw new Error("File không có trang tính");setWb(w);setFname(file.name);pickSheet(w,w.SheetNames[0]);setStage(1)}catch(e){setErr("Không đọc được file: "+e.message)}finally{setBusy(false)}}
+ function reset(){setStage(0);setWb(null);setFname("");setErr("");if(fileRef.current)fileRef.current.value=""}
+ function commit(){if(!pid){setErr("Chọn kỳ báo cáo trước khi nhập.");return}if(!res.rows.length){setErr("Không có dòng hợp lệ nào thuộc loại KKH để nhập.");return}
+  const doIt=()=>{onImport({id:pid,unit,fileName:fname,importedAt:nowStr(),isDemo:false,hasAvg:false,excluded:res.stats.err+res.stats.dup,rows:res.rows});reset()};
+  const ex=periods.find(p=>p.id===pid);
+  ask({title:"Xác nhận nhập dữ liệu",ok:ex?"Ghi đè kỳ này":"Nhập dữ liệu",danger:!!ex,onOk:doIt,body:html`<p>Nhập <b>${res.rows.length}</b> dòng KKH hợp lệ vào <b>${plabel(pid)}</b> (đơn vị nguồn: ${unit==="dong"?"đồng":"triệu đồng"}).</p>
+   ${res.stats.err+res.stats.dup>0&&html`<p className="msg warn">${res.stats.err} dòng lỗi và ${res.stats.dup} dòng trùng sẽ KHÔNG được nhập.</p>`}
+   ${ex&&html`<p className="msg err">${plabel(pid)} đã có dữ liệu (${ex.rows.length} dòng, nhập lúc ${ex.importedAt}). Dữ liệu cũ của kỳ này sẽ bị thay thế; các kỳ khác giữ nguyên.</p>`}`})}
+ const shown=res?res.status.filter(s=>filter==="all"||s.st===filter).slice(0,200):[];
+ const stLbl={ok:"Hợp lệ",warn:"Cảnh báo",err:"Lỗi",dup:"Trùng",skip:"Bỏ qua"};
+ return html`<div className="card"><header><h2>Nhập dữ liệu CASA</h2><div className="steps"><span className=${stage===0?"on":""}>1. Chọn kỳ & file</span><span className=${stage===1?"on":""}>2. Ghép cột</span><span className=${stage===2?"on":""}>3. Kiểm tra & xem trước</span></div></header>
+ <div className="row" style=${{marginBottom:14}}><label>Kỳ báo cáo<input type="month" value=${pid} onChange=${e=>setPid(e.target.value)}/></label>
+ <label>Đơn vị số tiền trong file nguồn<select value=${unit} onChange=${e=>setUnit(e.target.value)}><option value="dong">Đồng (VNĐ)</option><option value="trieu">Triệu đồng</option></select></label></div>
+ <p className="msg ok" style=${{marginTop:0}}>Chỉ tính tài khoản thanh toán CASA: dòng có trường GL = <b>421100000</b>. CASA cuối kỳ lấy từ cột Số tiền nguyên tệ.</p>
+ ${err&&html`<p className="msg err">${err}</p>`}
+ ${stage===0&&html`<div className=${"drop"+(over?" over":"")} onDragOver=${e=>{e.preventDefault();setOver(true)}} onDragLeave=${()=>setOver(false)} onDrop=${e=>{e.preventDefault();setOver(false);load(e.dataTransfer.files[0])}}>
+  <b>Kéo thả file Excel/CSV vào đây</b><span className="mute">Cột bắt buộc: AC1_SEGMT (MISCODE cán bộ), Mã KH (CIF), GL, Số tiền nguyên tệ</span>
+  <button className="btn" disabled=${busy} onClick=${()=>fileRef.current.click()}>${busy?html`<span className="spin"></span> Đang đọc file…`:"Chọn file"}</button>
+  <input ref=${fileRef} type="file" accept=".xlsx,.xls,.csv" hidden onChange=${e=>load(e.target.files[0])}/></div>`}
+ ${stage===1&&html`<div style=${{display:"grid",gap:12}}><p className="mute" style=${{margin:0}}>File <b>${fname}</b>. Kiểm tra lại cột được tự nhận diện; cột bắt buộc có dấu *.</p>
+  <div className="row">${wb.SheetNames.length>1&&html`<label>Trang tính<select value=${sheet} onChange=${e=>pickSheet(wb,e.target.value)}>${wb.SheetNames.map(s=>html`<option key=${s}>${s}</option>`)}</select></label>`}
+  <label>Dòng tiêu đề<select value=${hi} onChange=${e=>{const h=+e.target.value;setHi(h);setMap(guessMap(aoa[h]||[]))}}>${aoa.slice(0,15).map((r,i)=>html`<option key=${i} value=${i}>Dòng ${i+1}: ${r.filter(Boolean).slice(0,3).join(" | ").slice(0,50)}</option>`)}</select></label></div>
+  <div className="map">${FIELDS.map(f=>html`<label key=${f.k}><span>${f.l}${reqOf(f)?html`<span className="dn"> *</span>`:""}</span><select value=${map[f.k]??-1} onChange=${e=>setMap({...map,[f.k]:+e.target.value})}><option value="-1">— Không có —</option>${hdr.map((h,i)=>html`<option key=${i} value=${i}>${String(h)||"(cột "+(i+1)+")"}</option>`)}</select></label>`)}</div>
+  ${missing.length>0&&html`<p className="msg err">Thiếu cột bắt buộc: ${missing.map(f=>f.l).join(", ")}. Không thể kiểm tra dữ liệu khi thiếu cột.</p>`}
+  ${dupCols&&html`<p className="msg warn">Có hai trường đang ghép vào cùng một cột — hãy kiểm tra lại.</p>`}
+  <div className="row"><button className="btn ghost" onClick=${reset}>Chọn file khác</button><button className="btn" disabled=${missing.length>0||noCodes} onClick=${()=>setStage(2)}>Kiểm tra dữ liệu</button></div></div>`}
+ ${stage===2&&res&&html`<div style=${{display:"grid",gap:12}}>
+  <div className="stats"><div className="stat"><span className="mute">Dòng đọc được</span><b>${res.stats.total}</b></div><div className="stat"><span className="mute">KKH hợp lệ</span><b className="up">${res.stats.ok+res.stats.warn}</b></div><div className="stat"><span className="mute">Cảnh báo</span><b>${res.stats.warn}</b></div><div className="stat"><span className="mute">Lỗi (loại bỏ)</span><b className="dn">${res.stats.err}</b></div><div className="stat"><span className="mute">Trùng (không cộng)</span><b className="dn">${res.stats.dup}</b></div><div className="stat"><span className="mute">GL khác 421100000</span><b>${res.stats.skip}</b></div></div>
+  ${res.stats.err>0?html`<p className="msg err">Có ${res.stats.err} dòng không hợp lệ (MISCODE không có trong danh mục, thiếu CIF hoặc số tiền không đọc được). Các dòng này sẽ không được nhập — xem chi tiết bên dưới.</p>`:html`<p className="msg ok">Không có dòng lỗi. Số liệu được giữ nguyên như file nguồn.</p>`}
+  <div className="row"><label>Lọc<select value=${filter} onChange=${e=>setFilter(e.target.value)}><option value="all">Tất cả</option>${Object.entries(stLbl).map(([k,v])=>html`<option key=${k} value=${k}>${v}</option>`)}</select></label><span className="mute" style=${{fontSize:13}}>Hiển thị tối đa 200 dòng</span></div>
+  <div className="scroll" style=${{maxHeight:420,overflowY:"auto"}}><table className="stack"><thead><tr><th>Dòng</th><th>Trạng thái</th><th>Cán bộ quản lý</th><th>CIF</th><th>Khách hàng</th><th className="num">CASA cuối kỳ</th><th>Ghi chú</th></tr></thead><tbody>
+  ${shown.map(s=>html`<tr key=${s.line}><td>${s.line}</td><td><span className=${"chip "+(s.st==="ok"?"up":s.st==="err"||s.st==="dup"?"dn":"")}>${stLbl[s.st]}</span></td><td><b>${s.mis||s.rawMis||"—"}</b><div className="mute" style=${{fontSize:12}}>${s.staff}</div></td><td>${s.cif}</td><td>${s.cname}</td><td className="num">${fm(s.end)}</td><td style=${{fontSize:12}}>${s.note.join("; ")}</td></tr>`)}</tbody></table></div>
+  <div className="row"><button className="btn ghost" onClick=${()=>setStage(1)}>Quay lại ghép cột</button><button className="btn" onClick=${commit}>Nhập ${res.rows.length} dòng vào kỳ ${pid?plabel(pid):"…"}</button></div></div>`}
+ </div>
+ <div className="card"><header><h2>Lịch sử kỳ báo cáo</h2><span className="mute">${periods.length} kỳ · lưu trên trình duyệt này</span></header>
+ ${periods.length?html`<div className="scroll"><table className="stack"><thead><tr><th>Kỳ</th><th>Nguồn</th><th className="num">Số dòng</th><th className="num">Dòng loại bỏ</th><th>Đơn vị nguồn</th><th>Thời điểm nhập</th><th></th></tr></thead><tbody>
+  ${[...periods].reverse().map(p=>html`<tr key=${p.id}><td><b>${plabel(p.id)}</b> ${p.isDemo&&html`<span className="chip demo">DEMO</span>`}</td><td>${p.fileName}</td><td className="num">${p.rows.length}</td><td className="num">${p.excluded||0}</td><td>${p.unit==="dong"?"Đồng":"Triệu đồng"}</td><td>${p.importedAt}</td><td><button className="btn ghost" onClick=${()=>ask({title:"Xoá kỳ báo cáo?",danger:true,ok:"Xoá kỳ",onOk:()=>onDelete(p.id),body:html`<p>Xoá toàn bộ dữ liệu ${plabel(p.id)} khỏi trình duyệt này. Không thể hoàn tác — nên sao lưu trước.</p>`})}>Xoá</button></td></tr>`)}</tbody></table></div>`:html`<p className="mute">Chưa có kỳ nào.</p>`}
+ <div className="row" style=${{marginTop:14}}><button className="btn ghost" onClick=${onDemo}>Nạp dữ liệu DEMO (2 kỳ)</button><button className="btn ghost" onClick=${()=>sampleFile(emps).catch(e=>toast(e.message,1))}>Tải file mẫu DEMO (.xlsx)</button><button className="btn ghost" onClick=${onBackup}>Sao lưu (.json)</button><button className="btn ghost" onClick=${()=>restRef.current.click()}>Khôi phục từ sao lưu</button><input ref=${restRef} type="file" accept=".json" hidden onChange=${e=>{onRestore(e.target.files[0]);e.target.value=""}}/></div>
+ <p className="mute" style=${{fontSize:13,marginBottom:0}}>Dữ liệu hiện lưu cục bộ trong trình duyệt (chưa gửi đi đâu). Khi kết nối Supabase (giai đoạn 6), dữ liệu sẽ lưu tập trung và phân quyền bằng RLS.</p></div>`}
+async function sampleFile(emps){const R=rng(7);const H=["AC1_SEGMT","AC1_SEGMT_DESC","CIF","Tên khách hàng","TK KH có liên quan","GL","Số tiền nguyên tệ"];const rows=[H];let n=1;
+ emps.forEach(e=>{for(let j=0;j<6;j++){const a=Math.round((5e6+R()*R()*3e9));rows.push([e.mis,e.name,"DEMO"+(9000+n),"KH DEMO MẪU "+n,"DEMO-"+n,j===5?"421200000":"421100000",a]);n++}});
+ rows.push(rows[2].slice());rows.push(["D00000000","Cán bộ không có trong danh mục","DEMO9999","KH DEMO LỖI","DEMO-X","421100000","abc"]);
+ const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),"DEMO CASA");
+ await saveFile("TPBank_CASA_file_mau_DEMO.xlsx",new Uint8Array(XLSX.write(wb,{type:"array",bookType:"xlsx"})))}
+
+/* ---------- C. BÁO CÁO CHUYÊN VIÊN ---------- */
+function StaffReport({P,periods,emps,name,role,me,onPick}){
+ const [mis,setMis]=useState(role==="STAFF"?me:emps[0]?.mis);const [q,setQ]=useState("");const [dir,setDir]=useState("all");const [ord,setOrd]=useState("abs");
+ const sel=role==="STAFF"?me:mis;const calc=useMemo(()=>compute(P,sel,prevOf(periods,P?.id)),[P,sel,periods]);setLbl(calc);
+ if(!P)return html`<${Empty}>Chưa có dữ liệu kỳ báo cáo.<//>`;
+ const s=calc.staff[0]||{n:0,avg:0,end:0,diff:0,g:NaN,inc:0,dec:0};
+ const list=calc.customers.filter(c=>(dir==="all"||(dir==="up"?c.diff>0:c.diff<0))&&(!q||norm(c.name+c.cif).includes(norm(q)))).sort(ord==="desc"?(a,b)=>b.end-a.end:ord==="asc"?(a,b)=>a.end-b.end:(a,b)=>(Math.abs(b.diff)||0)-(Math.abs(a.diff)||0));
+ return html`<section className="hero"><div className="row" style=${{justifyContent:"space-between"}}><h1>${name(sel)}</h1>${role!=="STAFF"&&html`<select aria-label="Chọn chuyên viên" value=${mis} onChange=${e=>setMis(e.target.value)} style=${{color:"var(--ink)"}}>${emps.map(e=>html`<option key=${e.mis} value=${e.mis}>${e.name} — ${e.mis}</option>`)}</select>`}</div><p>MISCODE ${sel} · ${plabel(P.id)} · triệu đồng</p>
+ <div className="kpis"><${Kpi} l="Số khách hàng" v=${s.n} s=${`${s.inc} tăng · ${s.dec} giảm`}/><${Kpi} l=${BL} v=${fm(s.avg)}/><${Kpi} l="CASA cuối kỳ" v=${fm(s.end)}/><${Kpi} l=${"Chênh lệch CK − "+BS} v=${fs(s.diff)} c=${cls(s.diff)}/><${Kpi} l="Tăng trưởng" v=${fp(s.g)} c=${cls(s.g)}/></div></section>
+ ${!calc.customers.length?html`<${Empty}>Chuyên viên này không có khách hàng KKH trong kỳ.<//>`:html`
+ <div className="card"><header><h3>10 khách hàng biến động lớn nhất trong tháng</h3></header><${DivBars} items=${topAbs(calc.customers)} label=${c=>c.name||c.cif}/></div>
+ <div className="card"><header><h3>Danh sách khách hàng</h3><div className="row"><input type="search" placeholder="Tìm tên hoặc CIF" value=${q} onInput=${e=>setQ(e.target.value)}/><select value=${dir} onChange=${e=>setDir(e.target.value)}><option value="all">Tất cả</option><option value="up">Tăng CASA</option><option value="dn">Giảm CASA</option></select><select aria-label="Sắp xếp" value=${ord} onChange=${e=>setOrd(e.target.value)}><option value="abs">Biến động lớn nhất</option><option value="desc">CASA CK: cao → thấp</option><option value="asc">CASA CK: thấp → cao</option></select></div></header>
+ <${MoverTable} rows=${list.slice(0,300)} name=${name} onPick=${onPick} showStaff=${false} sortCk=${ord==="abs"?null:ord} onSortCk=${()=>setOrd(ord==="desc"?"asc":"desc")}/>${list.length>300&&html`<p className="mute">Đang hiển thị 300/${list.length} khách hàng — dùng ô tìm kiếm để thu hẹp.</p>`}</div>`}`}
+
+/* ---------- D. TOP BIẾN ĐỘNG ---------- */
+function TopMovers({calc,name,role,onPick}){
+ const [pick,setPick]=useState("all");
+ if(!calc)return html`<${Empty}>Chưa có dữ liệu kỳ báo cáo.<//>`;
+ const C=calc.customers;const ups=C.filter(c=>c.diff>0).sort((a,b)=>b.diff-a.diff).slice(0,10);const dns=C.filter(c=>c.diff<0).sort((a,b)=>a.diff-b.diff).slice(0,10);
+ const per=[...calc.staff].sort((a,b)=>a.mis===b.mis?0:name(a.mis).localeCompare(name(b.mis),"vi")).filter(s=>pick==="all"||s.mis===pick).map(s=>({s,top:topAbs(C.filter(c=>c.mis===s.mis),10)}));
+ return html`<div className="grid2"><div className="card"><header><h3 className="up">Top 10 khách hàng tăng CASA</h3></header><${MoverTable} rows=${ups} name=${name} onPick=${onPick} showStaff=${role!=="STAFF"}/></div>
+ <div className="card"><header><h3 className="dn">Top 10 khách hàng giảm CASA</h3></header><${MoverTable} rows=${dns} name=${name} onPick=${onPick} showStaff=${role!=="STAFF"}/></div></div>
+ <div className="card"><header><h3>Top 10 khách hàng có số dư lớn nhất ${role==="STAFF"?"của bạn":"toàn chi nhánh"}</h3><span className="mute">theo CASA cuối kỳ, cao → thấp</span></header><${MoverTable} rows=${C.filter(c=>!c.lost&&c.end>0).sort((a,b)=>b.end-a.end).slice(0,10)} name=${name} onPick=${onPick} showStaff=${role!=="STAFF"}/></div>
+ ${role!=="STAFF"&&html`<div className="card"><header><h3>10 khách hàng biến động lớn nhất theo từng chuyên viên</h3><select aria-label="Chọn chuyên viên" value=${pick} onChange=${e=>setPick(e.target.value)}><option value="all">Tất cả chuyên viên</option>${calc.staff.map(s=>html`<option key=${s.mis} value=${s.mis}>${name(s.mis)}</option>`)}</select></header>
+ <p className="mute" style=${{margin:"-4px 0 14px",fontSize:13}}>Xếp theo trị tuyệt đối của biến động (CK − ${BS}), giữ dấu tăng/giảm. Bấm vào khách hàng để xem chi tiết.</p>
+ <div className="pergrid">${per.map(({s,top})=>{const up=top.filter(c=>c.diff>0).reduce((a,c)=>a+c.diff,0),dn=top.filter(c=>c.diff<0).reduce((a,c)=>a+c.diff,0);
+  return html`<div key=${s.mis} className="perc"><div className="row" style=${{justifyContent:"space-between",alignItems:"baseline",marginBottom:6}}><div><b>${name(s.mis)}</b><div className="mute" style=${{fontSize:12}}>${s.mis} · ${s.n} KH · CK ${fm(s.end)}</div></div><div style=${{fontSize:12,textAlign:"right"}}><div className="up">Tăng ${fs(up)}</div><div className="dn">Giảm ${fs(dn)}</div></div></div>
+  ${top.length?html`<table><thead><tr><th>#</th><th>Khách hàng</th><th className="num">CASA CK</th><th className="num">Biến động</th></tr></thead><tbody>${top.map((c,i)=>html`<tr key=${c.cif} className="click" onClick=${()=>onPick(c)}><td>${i+1}</td><td><span style=${{fontWeight:600}}>${c.name||c.cif}</span><div className="mute" style=${{fontSize:11}}>${c.cif}</div></td><td className="num">${fm(c.end)}</td><td className=${"num "+cls(c.diff)}><b>${fs(c.diff)}</b></td></tr>`)}</tbody></table>`:html`<p className="mute">Chưa có biến động để xếp hạng.</p>`}</div>`})}</div></div>`}`}
+
+/* ---------- F. XUẤT BÁO CÁO ---------- */
+function Exporter({periods,curId,emps,name,toast,log}){
+ const [pid,setPid]=useState(curId);const [scope,setScope]=useState("all");const [busy,setBusy]=useState("");const repRef=useRef(null),posRef=useRef(null);
+ const P=periods.find(p=>p.id===pid);const calc=useMemo(()=>compute(P,scope==="all"?null:scope,prevOf(periods,pid)),[P,scope,periods,pid]);setLbl(calc);
+ if(!P)return html`<${Empty}>Chưa có dữ liệu để xuất báo cáo.<//>`;
+ const title=scope==="all"?"Toàn chi nhánh":name(scope);const tag=(scope==="all"?"ChiNhanh":scope)+"_"+pid+(P.isDemo?"_DEMO":"");
+ const run=async(k,fn)=>{setBusy(k);try{await fn();toast("Đã tạo file.");log(`Xuất ${k} ${title} ${plabel(pid)}`)}catch(e){toast(e.message,1)}finally{setBusy("")}};
+ const xlsx=()=>run("Excel",async()=>{const wb=XLSX.utils.book_new();const num=ws=>{for(const k in ws){if(k[0]!=="!"&&typeof ws[k].v==="number"&&!Number.isInteger(ws[k].v))ws[k].z="#,##0.00"}return ws};const r2=v=>Math.round(v*100)/100;
+  const head=[["TPBANK CASA MANAGER"+(P.isDemo?" — DỮ LIỆU DEMO, KHÔNG DÙNG LÀM SỐ LIỆU THẬT":"")],["Phạm vi",title],["Kỳ",plabel(pid)],["Đơn vị","triệu đồng"],[]];
+  XLSX.utils.book_append_sheet(wb,num(XLSX.utils.aoa_to_sheet([...head,["Chỉ tiêu","Giá trị"],["Số khách hàng",calc.tot.n],[BL,r2(calc.tot.avg)],["CASA cuối kỳ",r2(calc.tot.end)],["Chênh lệch CK - "+BS,r2(calc.tot.diff)],["Tỷ lệ tăng trưởng (%)",r2(calc.tot.g*100)]])),"Tổng hợp");
+  {const hdr=["MISCODE","Cán bộ bán hàng","CASA CK (triệu đồng)","Top 10 KH có số dư lớn nhất (tỷ đồng)"];
+  const out=[...calc.staff].sort((a,b)=>b.end-a.end).map(s=>{const top=calc.customers.filter(c=>c.mis===s.mis&&!c.lost&&c.end>0).sort((a,b)=>b.end-a.end).slice(0,10);
+   return [s.mis,name(s.mis),r2(s.end),top.map(c=>`${c.name||c.cif} (${fm(c.end/1000)})`).join("; ")||"(không có khách hàng)"]});
+  const ws=XLSX.utils.aoa_to_sheet([...head,hdr,...out]);ws["!cols"]=[{wch:12},{wch:24},{wch:20},{wch:120}];
+  for(const k in ws){if(k[0]==="!")continue;const col=XLSX.utils.decode_cell(k).c;if(typeof ws[k].v==="number"&&col===2)ws[k].z="#,##0.00"}
+  XLSX.utils.book_append_sheet(wb,ws,"Cán bộ bán hàng")}
+  const cr=c=>[c.cif,c.name,c.mis,name(c.mis),r2(c.avg),r2(c.end),r2(c.diff),c.diff>0?"Tăng":c.diff<0?"Giảm":"Không đổi"];const ch=["CIF","Khách hàng","MISCODE","Chuyên viên",BL,"CASA CK","Biến động","Xu hướng"];
+  XLSX.utils.book_append_sheet(wb,num(XLSX.utils.aoa_to_sheet([...head,ch,...topAbs(calc.customers,10).map(cr)])),"Top 10 biến động");
+  XLSX.utils.book_append_sheet(wb,num(XLSX.utils.aoa_to_sheet([...head,ch,...topAbs(calc.customers,1e9).map(cr)])),"Khách hàng");
+  await saveFile(`CASA_${tag}.xlsx`,new Uint8Array(XLSX.write(wb,{type:"array",bookType:"xlsx"})))});
+ const shot=el=>html2canvas(el,{scale:2,backgroundColor:"#ffffff",useCORS:true});
+ const pdf=()=>run("PDF",async()=>{const cv=await shot(repRef.current);const doc=new jspdf.jsPDF("p","mm","a4");const m=8,iw=194,ppm=cv.width/iw,ph=(297-2*m)*ppm;let y=0;
+  while(y<cv.height){const h=Math.min(ph,cv.height-y);const c=document.createElement("canvas");c.width=cv.width;c.height=h;c.getContext("2d").drawImage(cv,0,y,cv.width,h,0,0,cv.width,h);if(y>0)doc.addPage();doc.addImage(c.toDataURL("image/jpeg",.92),"JPEG",m,m,iw,h/ppm);y+=h}
+  await saveFile(`BaoCao_CASA_${tag}.pdf`,doc.output("blob"))});
+ const poster=()=>run("Poster",async()=>{const cv=await shot(posRef.current);const blob=await new Promise(r=>cv.toBlob(r,"image/png"));await saveFile(`Poster_CASA_${tag}.png`,blob)});
+ const rank=[...calc.staff].sort((a,b)=>b.end-a.end);const tops=topAbs(calc.customers,10);
+ return html`<div className="card"><div className="row"><label>Kỳ báo cáo<select value=${pid} onChange=${e=>setPid(e.target.value)}>${periods.map(p=>html`<option key=${p.id} value=${p.id}>${plabel(p.id)}${p.isDemo?" (DEMO)":""}</option>`)}</select></label>
+ <label>Phạm vi<select value=${scope} onChange=${e=>setScope(e.target.value)}><option value="all">Toàn chi nhánh</option>${emps.map(e=>html`<option key=${e.mis} value=${e.mis}>${e.name}</option>`)}</select></label>
+ <button className="btn" disabled=${!!busy} onClick=${xlsx}>${busy==="Excel"?html`<span className="spin"></span>`:""} Xuất Excel</button><button className="btn" disabled=${!!busy} onClick=${pdf}>${busy==="PDF"?html`<span className="spin"></span>`:""} Xuất PDF</button><button className="btn" disabled=${!!busy} onClick=${poster}>${busy==="Poster"?html`<span className="spin"></span>`:""} Tạo poster (PNG)</button></div>
+ ${P.isDemo&&html`<p className="msg warn" style=${{marginBottom:0}}>Kỳ này là dữ liệu DEMO — mọi file xuất ra đều đóng dấu DEMO.</p>`}</div>
+ <div className="grid2" style=${{alignItems:"start"}}><div className="card" style=${{padding:0,overflow:"hidden"}}><div className="paper" ref=${repRef}>
+  ${P.isDemo&&html`<div className="wm">DỮ LIỆU DEMO — KHÔNG DÙNG LÀM SỐ LIỆU BÁO CÁO THẬT</div>`}
+  <div className="ph"><h2>Báo cáo CASA ${plabel(pid)}</h2><p>${title} · Chỉ tính KKH · Đơn vị: triệu đồng</p></div>
+  <div className="pk"><div><span>Số khách hàng</span><b>${calc.tot.n}</b></div><div><span>${BL}</span><b>${fm(calc.tot.avg)}</b></div><div><span>CASA cuối kỳ</span><b>${fm(calc.tot.end)}</b></div><div><span>Chênh lệch CK − ${BS}</span><b className=${calc.tot.diff>=0?"u":"d"}>${fs(calc.tot.diff)}</b></div><div><span>Tăng trưởng</span><b className=${calc.tot.g>=0?"u":"d"}>${fp(calc.tot.g)}</b></div></div>
+  ${scope==="all"&&html`<div className="ps"><h3>Xếp hạng chuyên viên</h3><table><thead><tr><th>#</th><th>Chuyên viên</th><th className="num">KH</th><th className="num">${BS==="BQ"?"BQ":"Kỳ trước"}</th><th className="num">CK</th><th className="num">Chênh lệch</th></tr></thead><tbody>${rank.map((s,i)=>html`<tr key=${s.mis}><td>${i+1}</td><td>${name(s.mis)}</td><td className="num">${s.n}</td><td className="num">${fm(s.avg)}</td><td className="num">${fm(s.end)}</td><td className=${"num "+(s.diff>=0?"u":"d")}>${fs(s.diff)}</td></tr>`)}</tbody></table></div>`}
+  <div className="ps"><h3>Top 10 khách hàng biến động</h3><table><thead><tr><th>#</th><th>Khách hàng</th><th className="num">${BS==="BQ"?"BQ":"Kỳ trước"}</th><th className="num">CK</th><th className="num">Biến động</th></tr></thead><tbody>${tops.map((c,i)=>html`<tr key=${c.mis+c.cif}><td>${i+1}</td><td>${c.name||c.cif}</td><td className="num">${fm(c.avg)}</td><td className="num">${fm(c.end)}</td><td className=${"num "+(c.diff>=0?"u":"d")}>${fs(c.diff)}</td></tr>`)}</tbody></table></div>
+  <div className="pf">TPBANK CASA MANAGER · Nguồn: ${P.fileName} · Lập lúc ${nowStr()}</div></div></div>
+ <div className="card" style=${{padding:0,overflow:"hidden"}}><div className="paper poster" ref=${posRef}>
+  ${P.isDemo&&html`<div className="wm">DEMO</div>`}
+  <div className="ph"><p style=${{opacity:.8,margin:0}}>TPBank · CASA ${plabel(pid)}</p><h2>${scope==="all"?"Bức tranh CASA chi nhánh":title}</h2></div>
+  <div className="big">${fm(calc.tot.end)}</div><div style=${{padding:"0 30px",color:"#6B6178",fontSize:13}}>triệu đồng CASA cuối kỳ · ${calc.tot.n} khách hàng</div>
+  <div className="pk" style=${{gridTemplateColumns:"1fr 1fr"}}><div><span>${BL}</span><b>${fm(calc.tot.avg)}</b></div><div><span>Chênh lệch · tăng trưởng</span><b className=${calc.tot.diff>=0?"u":"d"}>${fs(calc.tot.diff)} · ${fp(calc.tot.g)}</b></div></div>
+  <div className="rank">${(scope==="all"?rank.slice(0,5).map((s,i)=>({k:s.mis,i,l:name(s.mis),v:fm(s.end),c:""})):tops.slice(0,5).map((c,i)=>({k:c.cif,i,l:c.name||c.cif,v:fs(c.diff),c:c.diff>=0?"u":"d"}))).map(r=>html`<div key=${r.k}><em>${r.i+1}</em><span>${r.l}</span><b className=${"num "+r.c}>${r.v}</b></div>`)}</div>
+  <div className="pf" style=${{marginTop:"auto"}}>${scope==="all"?"Top 5 chuyên viên theo CASA cuối kỳ":"Top 5 khách hàng biến động"} · Đơn vị: triệu đồng</div></div></div></div>`}
+
+/* ---------- CÀI ĐẶT: NHÂN VIÊN, NHẬT KÝ, SUPABASE ---------- */
+const SQL=document.getElementById("sql").textContent.trim();
+function Settings({emps,setEmps,audit,toast,ask}){
+ const [mis,setMis]=useState("");const [nm,setNm]=useState("");
+ const add=()=>{const m=mis.trim().toUpperCase();if(!/^D\d{8}$/.test(m)){toast("MISCODE phải dạng D + 8 chữ số",1);return}if(!nm.trim()){toast("Nhập tên chuyên viên",1);return}
+  const ex=emps.find(e=>e.mis===m);const apply=()=>{setEmps(ex?emps.map(e=>e.mis===m?{mis:m,name:nm.trim()}:e):[...emps,{mis:m,name:nm.trim()}]);setMis("");setNm("")};
+  ex?ask({title:"Cập nhật tên?",ok:"Cập nhật",onOk:apply,body:html`<p>${m} đang là “${ex.name}”. Đổi thành “${nm.trim()}”?</p>`}):apply()};
+ const copy=async()=>{try{await navigator.clipboard.writeText(SQL);toast("Đã sao chép SQL.")}catch(e){toast("Không sao chép được — hãy chọn và copy thủ công.",1)}};
+ return html`<div className="card"><header><h2>Danh mục chuyên viên</h2><span className="mute">Khoá nhận diện: MISCODE</span></header>
+ <div className="scroll"><table className="stack"><thead><tr><th>MISCODE</th><th>Họ tên</th><th></th></tr></thead><tbody>${emps.map(e=>html`<tr key=${e.mis}><td>${e.mis}</td><td>${e.name}</td><td><button className="btn ghost" onClick=${()=>ask({title:"Xoá chuyên viên?",danger:true,ok:"Xoá",onOk:()=>setEmps(emps.filter(x=>x.mis!==e.mis)),body:html`<p>Xoá ${e.name} (${e.mis}) khỏi danh mục. Dữ liệu đã nhập không bị xoá, nhưng lần nhập sau các dòng có MISCODE này sẽ báo lỗi.</p>`})}>Xoá</button></td></tr>`)}</tbody></table></div>
+ <div className="row" style=${{marginTop:12}}><label>MISCODE<input type="text" value=${mis} onInput=${e=>setMis(e.target.value)} placeholder="D12345678"/></label><label>Họ tên<input type="text" value=${nm} onInput=${e=>setNm(e.target.value)}/></label><button className="btn" onClick=${add}>Thêm / cập nhật</button></div></div>
+ <div className="card"><header><h2>Nhật ký thao tác</h2><span className="mute">AuditLogs (cục bộ)</span></header>${audit.length?html`<div className="scroll" style=${{maxHeight:300,overflowY:"auto"}}><table><tbody>${[...audit].reverse().slice(0,100).map((a,i)=>html`<tr key=${i}><td style=${{whiteSpace:"nowrap"}}>${a.t}</td><td><span className="chip">${a.role}</span></td><td>${a.action}</td></tr>`)}</tbody></table></div>`:html`<p className="mute">Chưa có thao tác.</p>`}</div>
+ <div className="card"><header><h2>Hướng dẫn cấu hình Supabase</h2><button className="btn ghost" onClick=${copy}>Sao chép SQL</button></header>
+ <ol style=${{paddingLeft:20,margin:"0 0 12px"}}><li>Tạo project tại supabase.com (chọn region Singapore cho độ trễ thấp).</li><li>Vào SQL Editor, dán và chạy toàn bộ đoạn SQL bên dưới: tạo 6 bảng, hàm phân quyền và chính sách RLS.</li><li>Authentication → tắt đăng ký công khai (Disable signups); ADMIN tạo tài khoản cho từng người.</li><li>Thêm vai trò vào bảng <code>user_roles</code>: ADMIN, MANAGER, hoặc STAFF kèm MISCODE.</li><li>Lấy Project URL và khoá <b>publishable/anon</b> (Settings → API) để cấu hình ứng dụng. Không bao giờ đưa khoá <code>service_role</code> hay mật khẩu vào mã nguồn.</li><li>Kiểm thử: đăng nhập bằng tài khoản STAFF và xác nhận chỉ thấy khách hàng có MISCODE của mình.</li></ol>
+ <pre>${SQL}</pre></div>`}
+
+/* ============ ỨNG DỤNG CHÍNH ============ */
+function App(){
+ const [ready,setReady]=useState(false);const [stored,setStored]=useState(true);
+ const [emps,setEmpsS]=useState(EMP0);const [periods,setPeriods]=useState([]);const [audit,setAudit]=useState([]);
+ const [role,setRole]=useState("ADMIN");const [me,setMe]=useState(EMP0[0].mis);const [cur,setCur]=useState("");
+ const [view,setView]=useState(()=>location.hash.slice(1)||"tong-quan");const [toasts,setToasts]=useState([]);const [dlg,setDlg]=useState(null);
+ const toast=(m,err)=>{const id=Math.random();setToasts(t=>[...t,{id,m,err}]);setTimeout(()=>setToasts(t=>t.filter(x=>x.id!==id)),err?6000:3200)};
+ const ask=d=>setDlg(d);
+ useEffect(()=>{(async()=>{const ok=await KV.open();setStored(ok);
+  if(ok){try{const e=await KV.get("employees");if(e&&e.length)setEmpsS(e);const idx=(await KV.get("period-index"))||[];const ps=[];for(const id of idx){const p=await KV.get("p:"+id);if(p)ps.push(p)}ps.sort((a,b)=>a.id.localeCompare(b.id));setPeriods(ps);if(ps.length)setCur(ps[ps.length-1].id);setAudit((await KV.get("audit"))||[])}catch(e){setStored(false)}}
+  setReady(true)})();
+  const h=()=>setView(location.hash.slice(1)||"tong-quan");addEventListener("hashchange",h);return()=>removeEventListener("hashchange",h)},[]);
+ const log=action=>setAudit(a=>{const n=[...a,{t:nowStr(),role,action}].slice(-500);KV.set("audit",n).catch(()=>{});return n});
+ const setEmps=e=>{setEmpsS(e);KV.set("employees",e).catch(()=>toast("Không lưu được danh mục",1));log("Cập nhật danh mục chuyên viên")};
+ async function putPeriods(list,changed,removed){try{for(const p of changed)await KV.set("p:"+p.id,p);for(const id of removed||[])await KV.del("p:"+id);await KV.set("period-index",list.map(p=>p.id))}catch(e){toast("Không lưu được vào trình duyệt — dữ liệu chỉ còn trong phiên này.",1)}}
+ const upsert=ps=>{const m=new Map(periods.map(p=>[p.id,p]));ps.forEach(p=>m.set(p.id,p));const list=[...m.values()].sort((a,b)=>a.id.localeCompare(b.id));setPeriods(list);putPeriods(list,ps);return list};
+ const onImport=p=>{upsert([p]);setCur(p.id);log(`Nhập ${p.rows.length} dòng vào ${plabel(p.id)} từ ${p.fileName}`);toast(`Đã nhập ${plabel(p.id)}.`)};
+ const onDelete=id=>{const list=periods.filter(p=>p.id!==id);setPeriods(list);putPeriods(list,[],[id]);if(cur===id)setCur(list.length?list[list.length-1].id:"");log(`Xoá ${plabel(id)}`);toast("Đã xoá kỳ.")};
+ const onDemo=()=>{const real=periods.filter(p=>!p.isDemo).map(p=>p.id);const d=demoPeriods(emps).filter(p=>!real.includes(p.id));
+  if(!d.length){toast("Các kỳ DEMO trùng kỳ dữ liệu thật — không nạp để tránh ghi đè.",1);return}
+  ask({title:"Nạp dữ liệu DEMO?",ok:"Nạp DEMO",onOk:()=>{upsert(d);setCur(d[d.length-1].id);log("Nạp dữ liệu DEMO");toast("Đã nạp dữ liệu DEMO.")},body:html`<p>Tạo ${d.length} kỳ giả lập (${d.map(p=>plabel(p.id)).join(", ")}) với khách hàng “KH DEMO”. Kỳ có dữ liệu thật sẽ không bị đụng tới.</p>`})};
+ const onBackup=async()=>{try{await saveFile(`CASA_saoluu_${new Date().toLocaleDateString("sv-SE")}.json`,JSON.stringify({app:"tpbank-casa-manager",v:1,employees:emps,periods,audit}));log("Sao lưu dữ liệu");toast("Đã tạo file sao lưu.")}catch(e){toast(e.message,1)}};
+ const onRestore=async f=>{if(!f)return;try{const j=JSON.parse(await f.text());if(j.app!=="tpbank-casa-manager"||!Array.isArray(j.periods))throw new Error("File không phải bản sao lưu của ứng dụng");
+  ask({title:"Khôi phục sao lưu?",ok:"Khôi phục",danger:true,onOk:()=>{if(j.employees?.length)setEmps(j.employees);upsert(j.periods);setCur(j.periods[j.periods.length-1]?.id||cur);log("Khôi phục từ sao lưu");toast("Đã khôi phục.")},body:html`<p>Nạp ${j.periods.length} kỳ từ sao lưu. Kỳ trùng tháng sẽ bị thay bằng bản trong sao lưu; kỳ khác giữ nguyên.</p>`})}catch(e){toast("Khôi phục thất bại: "+e.message,1)}};
+ const empMap=useMemo(()=>new Map(emps.map(e=>[e.mis,e.name])),[emps]);const name=m=>empMap.get(m)||m;
+ const P=periods.find(p=>p.id===cur);const scope=role==="STAFF"?me:null;const calc=useMemo(()=>compute(P,scope,prevOf(periods,cur)),[P,scope,periods,cur]);setLbl(calc);
+ const allowed=VIEWS.filter(v=>v[2].includes(role));const v=allowed.find(x=>x[0]===view)?view:"tong-quan";
+ const onPick=c=>setDlg({title:c.name||c.cif,body:html`<${CustomerBody} c=${c} name=${name} unitNote=${"Tổng hợp: triệu đồng; cột nguồn: "+(P?.unit==="dong"?"đồng":"triệu đồng")}/>`});
+ if(!ready)return html`<div className="boot">Đang mở dữ liệu…</div>`;
+ const nav=cl=>allowed.map(([k,l])=>html`<a key=${k} href=${"#"+k} className=${k===v?"on":""}>${l}</a>`);
+ return html`<div className="shell"><aside className="side"><div className="brand">TPBANK CASA MANAGER<small>Quản lý & báo cáo CASA chi nhánh</small></div><nav className="nav">${nav()}</nav><div className="foot">Giai đoạn 1–4 · Phân quyền đang ở chế độ thử (chưa nối Supabase)</div></aside>
+ <div><nav className="mtabs">${nav()}</nav>
+ <div className="top"><div><h2 style=${{fontSize:18}}>${VIEWS.find(x=>x[0]===v)[1]}</h2><span className="mute" style=${{fontSize:13}}>${P?plabel(P.id)+" · "+P.fileName:"Chưa chọn kỳ"}</span></div>
+ <div className="ctl"><select aria-label="Kỳ báo cáo" value=${cur} onChange=${e=>setCur(e.target.value)}>${!periods.length&&html`<option value="">Chưa có kỳ</option>`}${periods.map(p=>html`<option key=${p.id} value=${p.id}>${plabel(p.id)}${p.isDemo?" (DEMO)":""}</option>`)}</select>
+ <select aria-label="Vai trò thử nghiệm" value=${role} onChange=${e=>{setRole(e.target.value)}}><option>ADMIN</option><option>MANAGER</option><option>STAFF</option></select>
+ ${role==="STAFF"&&html`<select aria-label="Đăng nhập thử với MISCODE" value=${me} onChange=${e=>setMe(e.target.value)}>${emps.map(e=>html`<option key=${e.mis} value=${e.mis}>${e.name}</option>`)}</select>`}</div></div>
+ ${P?.isDemo&&html`<div className="demo-bar">Đang xem DỮ LIỆU DEMO giả lập — không dùng làm số liệu báo cáo thật.</div>`}
+ ${!stored&&html`<div className="demo-bar" style=${{background:"var(--dn)",color:"#fff"}}>Trình duyệt không cho lưu dữ liệu — dữ liệu sẽ mất khi đóng trang. Hãy sao lưu thường xuyên.</div>`}
+ <main className="main">
+ ${v==="tong-quan"&&html`<${Overview} P=${P} calc=${calc} name=${name} role=${role} onPick=${onPick}/>`}
+ ${v==="du-lieu"&&html`<${DataManager} emps=${emps} periods=${periods} onImport=${onImport} onDelete=${onDelete} onDemo=${onDemo} onBackup=${onBackup} onRestore=${onRestore} toast=${toast} ask=${ask}/>`}
+ ${v==="chuyen-vien"&&html`<${StaffReport} key=${role+me} P=${P} periods=${periods} emps=${emps} name=${name} role=${role} me=${me} onPick=${onPick}/>`}
+ ${v==="bien-dong"&&html`<${TopMovers} calc=${calc} name=${name} role=${role} onPick=${onPick}/>`}
+ ${v==="xuat-bao-cao"&&html`<${Exporter} key=${cur} periods=${periods} curId=${cur} emps=${emps} name=${name} toast=${toast} log=${log}/>`}
+ ${v==="cai-dat"&&html`<${Settings} emps=${emps} setEmps=${setEmps} audit=${audit} toast=${toast} ask=${ask}/>`}
+ </main></div></div>
+ <${Dialog} d=${dlg} close=${()=>setDlg(null)}/>
+ <div className="toasts" aria-live="polite">${toasts.map(t=>html`<div key=${t.id} className=${"toast"+(t.err?" err":"")}>${t.m}</div>`)}</div>`}
+
+ReactDOM.createRoot(document.getElementById("root")).render(html`<${App}/>`);
+}
+</script>
+</body>
+</html>

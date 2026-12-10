@@ -1,0 +1,5 @@
+# Tiến độ
+
+| # | Hạng mục | Kế hoạch | Trạng thái |
+|---|---|---|---|
+| 01 | [Chuẩn bị App Store: kế hoạch, Capacitor, Codemagic, website, thư viện offline](01-chuan-bi-app-store.md) | Mục 2.7–2.9, 3, 4 | Xong phần repo; chờ quyết định mục 1 |

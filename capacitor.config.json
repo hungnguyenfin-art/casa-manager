@@ -1,0 +1,10 @@
+{
+  "appId": "vn.casamanager.app",
+  "appName": "CASA Manager",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#5B2D90",
+    "limitsNavigationsToAppBoundDomains": false
+  }
+}
