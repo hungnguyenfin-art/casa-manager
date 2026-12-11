@@ -93,15 +93,14 @@ public final class CasaStore {
         if !ok { throw CasaError.notAllowed(what) }
     }
 
-    /// Mã bản sẽ tạo nếu nhập ngay bây giờ (ngày tải lên).
-    public func importID(now: Date = Date()) -> String { Clock.todayID(now) }
-
-    /// Nhập file thành bản số liệu của ngày tải lên. Các bản ngày khác trong tháng được giữ;
-    /// cùng ngày thì thay bản cũ (giao diện phải hỏi xác nhận trước).
+    /// Nhập file thành bản số liệu của **ngày dữ liệu** (đọc ở cột 5 của file, `DataDate.find`).
+    /// Các bản ngày khác trong tháng được giữ; cùng ngày thì thay bản cũ (giao diện phải hỏi xác nhận trước).
     @discardableResult
-    public func importPeriod(unit: SourceUnit, fileName: String, result: ValidationResult, now: Date = Date()) async throws -> Period {
+    public func importPeriod(dataDate id: String, unit: SourceUnit, fileName: String, result: ValidationResult) async throws -> Period {
         try require(role.canManageData, "nhập dữ liệu")
-        let id = importID(now: now)
+        guard id.count == 10, PeriodID.isValid(id) else {
+            throw CasaError.server("Không tìm thấy ngày dữ liệu ở cột 5 (cột E) của file — không thể nhập.")
+        }
         guard !result.rows.isEmpty else { throw CasaError.noValidRows }
         let p = Period(id: id, unit: unit, fileName: fileName, importedAt: Clock.nowString(), isDemo: false,
                        hasAvg: false, excluded: result.stats.err + result.stats.dup, rows: result.rows)

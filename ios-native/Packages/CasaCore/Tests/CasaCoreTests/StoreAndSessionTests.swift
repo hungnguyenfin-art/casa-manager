@@ -31,10 +31,9 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(store.employees, DefaultEmployees.all)
         XCTAssertTrue(store.periods.isEmpty)
 
-        let p = try await store.importPeriod(unit: .dong, fileName: "t12.xlsx",
-                                             result: validResult([CasaRow(mis: "D19961009", cif: "C1", gl: "421100000", end: 2e9)]),
-                                             now: day("2026-12-10"))
-        XCTAssertEqual(p.id, "2026-12-10", "mã bản = ngày tải lên")
+        let p = try await store.importPeriod(dataDate: "2026-12-10", unit: .dong, fileName: "t12.xlsx",
+                                             result: validResult([CasaRow(mis: "D19961009", cif: "C1", gl: "421100000", end: 2e9)]))
+        XCTAssertEqual(p.id, "2026-12-10", "mã bản = ngày dữ liệu")
         XCTAssertEqual(p.excluded, 2)
         XCTAssertFalse(p.hasAvg)
         XCTAssertEqual(store.currentPeriodID, "2026-12")
@@ -51,8 +50,7 @@ final class StoreTests: XCTestCase {
     func testDemoNeverOverwritesRealPeriod() async throws {
         let store = CasaStore(repository: try LocalRepository(directory: tempDir()), role: .admin, myMis: nil, isDemoMode: true)
         try await store.reload()
-        try await store.importPeriod(unit: .dong, fileName: "that.xlsx",
-                                     result: validResult([CasaRow(mis: "D19961009", cif: "C1", end: 1)]), now: day("2026-11-15"))
+        try await store.importPeriod(dataDate: "2026-11-15", unit: .dong, fileName: "that.xlsx", result: validResult([CasaRow(mis: "D19961009", cif: "C1", end: 1)]))
         XCTAssertEqual(store.demoPeriodsToLoad, ["2026-10"])
         let loaded = try await store.loadDemo()
         XCTAssertEqual(loaded.map(\.id), ["2026-10"])
@@ -65,7 +63,7 @@ final class StoreTests: XCTestCase {
         let manager = CasaStore(repository: repo, role: .manager, myMis: nil, isDemoMode: false)
         try await manager.reload()
         do {
-            try await manager.importPeriod(unit: .dong, fileName: "x", result: validResult([CasaRow(mis: "D19961009", cif: "C", end: 1)]))
+            try await manager.importPeriod(dataDate: "2026-12-10", unit: .dong, fileName: "x", result: validResult([CasaRow(mis: "D19961009", cif: "C", end: 1)]))
             XCTFail("MANAGER không được nhập dữ liệu")
         } catch { XCTAssertEqual(error as? CasaError, .notAllowed("nhập dữ liệu")) }
         do { try await manager.upsertEmployee(mis: "D12345678", name: "A"); XCTFail() } catch {}
@@ -110,6 +108,19 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(fresh.report()?.totals.end, store.report()?.totals.end)
     }
 
+    func testImportRequiresDataDate() async throws {
+        let store = CasaStore(repository: try LocalRepository(directory: tempDir()), role: .admin, myMis: nil, isDemoMode: true)
+        try await store.reload()
+        for bad in ["", "2026-12", "2026-13-01"] {
+            do {
+                try await store.importPeriod(dataDate: bad, unit: .dong, fileName: "x", result: validResult([CasaRow(mis: "D19961009", cif: "C", end: 1)]))
+                XCTFail("phải từ chối ngày '\(bad)'")
+            } catch {
+                XCTAssertTrue(error.localizedDescription.contains("cột 5"))
+            }
+        }
+    }
+
     /// Cùng kịch bản đã thử trên bản web: nhập 28/11, 02/12, 11/12, nhập lại 11/12, xoá bản mới nhất.
     func testDailySnapshotsMonthlyReportUsesLatest() async throws {
         let store = CasaStore(repository: try LocalRepository(directory: tempDir()), role: .admin, myMis: nil, isDemoMode: true)
@@ -118,22 +129,22 @@ final class StoreTests: XCTestCase {
             validResult([CasaRow(mis: "D19961009", cif: "C1", acct: "T1", gl: "421100000", end: c1),
                          CasaRow(mis: "D01800420", cif: "C2", acct: "T2", gl: "421100000", end: 5e8)])
         }
-        try await store.importPeriod(unit: .dong, fileName: "nov28", result: file(1e9), now: day("2026-11-28"))
+        try await store.importPeriod(dataDate: "2026-11-28", unit: .dong, fileName: "nov28", result: file(1e9))
         XCTAssertEqual(store.report()?.totals.end, 1500)
         XCTAssertTrue(store.report()!.noBase)
 
-        try await store.importPeriod(unit: .dong, fileName: "dec02", result: file(1.5e9), now: day("2026-12-02"))
+        try await store.importPeriod(dataDate: "2026-12-02", unit: .dong, fileName: "dec02", result: file(1.5e9))
         XCTAssertEqual(store.currentPeriodID, "2026-12")
         XCTAssertEqual(store.report()?.totals.end, 2000)
         XCTAssertEqual(store.report()?.totals.diff, 500)
         XCTAssertEqual(store.report()?.baseLabel, "CASA CK 11/2026")
 
-        try await store.importPeriod(unit: .dong, fileName: "dec11", result: file(2e9), now: day("2026-12-11"))
+        try await store.importPeriod(dataDate: "2026-12-11", unit: .dong, fileName: "dec11", result: file(2e9))
         XCTAssertEqual(store.report()?.totals.end, 2500, "báo cáo tháng dùng bản mới nhất")
         XCTAssertEqual(store.report()?.totals.diff, 1000, "so với bản mới nhất của tháng trước")
         XCTAssertEqual(store.snapshots(inMonth: "2026-12").map(\.id), ["2026-12-11", "2026-12-02"], "giữ cả hai bản")
 
-        try await store.importPeriod(unit: .dong, fileName: "dec11b", result: file(3e9), now: day("2026-12-11"))
+        try await store.importPeriod(dataDate: "2026-12-11", unit: .dong, fileName: "dec11b", result: file(3e9))
         XCTAssertEqual(store.snapshots(inMonth: "2026-12").map(\.id), ["2026-12-11", "2026-12-02"], "cùng ngày thì thay bản cũ")
         XCTAssertEqual(store.report()?.totals.end, 3500)
         XCTAssertEqual(store.months, ["2026-11", "2026-12"])

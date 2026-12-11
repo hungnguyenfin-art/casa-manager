@@ -126,21 +126,21 @@ public enum DemoData {
     /// File Excel mẫu DEMO để thử luồng nhập (có sẵn dòng CKH, dòng trùng, dòng lỗi).
     public static func sampleWorkbook(employees: [Employee]) throws -> Data {
         var r = DemoRandom(seed: 7)
-        var rows: [[XLSXCell]] = [["AC1_SEGMT", "AC1_SEGMT_DESC", "CIF", "Tên khách hàng", "TK KH có liên quan", "GL", "Số tiền nguyên tệ"].map { .text($0) }]
+        var rows: [[XLSXCell]] = [["AC1_SEGMT", "AC1_SEGMT_DESC", "CIF", "Tên khách hàng", "Ngày dữ liệu", "TK KH có liên quan", "GL", "Số tiền nguyên tệ"].map { .text($0) }]
         var n = 1
         for e in employees {
             for j in 0..<6 {
                 let r1 = r.next(), r2 = r.next()
                 let a = jsRound(5e6 + r1 * r2 * 3e9)
-                rows.append([.text(e.mis), .text(e.name), .text("DEMO\(9000 + n)"), .text("KH DEMO MẪU \(n)"),
+                rows.append([.text(e.mis), .text(e.name), .text("DEMO\(9000 + n)"), .text("KH DEMO MẪU \(n)"), .text("30/11/2026"),
                              .text("DEMO-\(n)"), .text(j == 5 ? "421200000" : Validator.casaGL), .number(a, money: false)])
                 n += 1
             }
         }
         if rows.count > 2 { rows.append(rows[2]) }   // dòng trùng để thử (giống bản web)
-        rows.append([.text("D00000000"), .text("Cán bộ không có trong danh mục"), .text("DEMO9999"), .text("KH DEMO LỖI"),
+        rows.append([.text("D00000000"), .text("Cán bộ không có trong danh mục"), .text("DEMO9999"), .text("KH DEMO LỖI"), .text("30/11/2026"),
                      .text("DEMO-X"), .text(Validator.casaGL), .text("abc")])
-        return try XLSXWriter.write([XLSXSheet(name: "DEMO CASA", rows: rows, columnWidths: [12, 26, 12, 22, 18, 12, 18], boldRows: [0])])
+        return try XLSXWriter.write([XLSXSheet(name: "DEMO CASA", rows: rows, columnWidths: [12, 26, 12, 22, 14, 18, 12, 18], boldRows: [0])])
     }
 
     /// `Math.round` của JavaScript: nửa lên về phía +∞.

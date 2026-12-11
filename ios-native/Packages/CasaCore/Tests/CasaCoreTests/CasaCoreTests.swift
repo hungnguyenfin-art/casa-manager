@@ -98,6 +98,42 @@ final class TextAndNumberTests: XCTestCase {
         XCTAssertEqual(PeriodID.dataLabel("2026-12-05"), "số liệu ngày 05/12/2026")
     }
 
+    func testDataDateColumn5MatchesWeb() {
+        for case let pair as [Any] in Golden.json["parseDateCell"] as! [Any] {
+            let v = pair[0]
+            let cell: CellValue = v is NSNull ? .empty : (v is String ? ((v as! String).isEmpty ? .empty : .text(v as! String)) : .number(Golden.num(v)))
+            XCTAssertEqual(DataDate.parse(cell), pair[1] as? String, "parseDateCell(\(v))")
+        }
+        for case let pair as [Any] in Golden.json["findDataDate"] as! [Any] {
+            let rows: SheetRows = (pair[0] as! [[Any]]).map { $0.map(Golden.cell) }
+            let got = DataDate.find(in: rows)
+            if let e = pair[1] as? [String: Any] {
+                XCTAssertEqual(got?.id, e["id"] as? String)
+                XCTAssertEqual(got?.count, e["n"] as? Int)
+                XCTAssertEqual(got?.cell, e["cell"] as? String)
+                XCTAssertEqual(got?.others, e["others"] as? [String])
+            } else {
+                XCTAssertNil(got)
+            }
+        }
+    }
+
+    func testDataDateFromRealXLSXFile() throws {
+        // File Excel thật có ô ngày (định dạng ngày của Excel) ở cột E.
+        let rows = try SpreadsheetReader.read(data: Golden.fixture("date_col5.xlsx"), fileName: "date_col5.xlsx").sheets[0].rows
+        let found = try XCTUnwrap(DataDate.find(in: rows))
+        XCTAssertEqual(found.id, "2026-11-30")
+        XCTAssertEqual(found.count, 3)
+        XCTAssertEqual(found.cell, "E2")
+    }
+
+    func testDataDateFromRealExcelDateCell() throws {
+        // Ô ngày thật của Excel (openpyxl ghi datetime) đọc ra số ngày → 30/11/2026.
+        let rows: SheetRows = [[.text("A"), .text("B"), .text("C"), .text("D"), .text("Ngày dữ liệu")],
+                               [.text("x"), .text("x"), .text("x"), .text("x"), .number(46356)]]
+        XCTAssertEqual(DataDate.find(in: rows)?.id, "2026-11-30")
+    }
+
     func testStableSortKeepsOriginalOrderOnTies() {
         let a = [(1, "a"), (2, "b"), (1, "c"), (2, "d")]
         XCTAssertEqual(a.stableSorted { $0.0 > $1.0 }.map(\.1), ["b", "d", "a", "c"])
@@ -385,6 +421,7 @@ final class ExcelTests: XCTestCase {
         XCTAssertEqual(res.stats.dup, 1)
         XCTAssertEqual(res.stats.err, 1)
         XCTAssertEqual(res.rows.count, 50)
+        XCTAssertEqual(DataDate.find(in: rows)?.id, "2026-11-30", "file mẫu có ngày dữ liệu ở cột 5")
     }
 }
 

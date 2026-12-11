@@ -19,8 +19,13 @@ final class ImportModel {
     var result: ValidationResult?
     var statusFilter: RowStatus?
 
-    /// Ngày báo cáo = ngày tải lên (không sửa được).
-    var periodID: String { Clock.todayID() }
+    /// Ngày dữ liệu đọc ở cột 5 (cột E) của file; `nil` nếu không tìm thấy.
+    var dataDate: DataDate.Found? { DataDate.find(in: rows) }
+
+    /// Mã bản số liệu = ngày dữ liệu (rỗng nếu file không có ngày).
+    var periodID: String { dataDate?.id ?? "" }
+
+    var dataDateInFuture: Bool { (dataDate?.id ?? "") > Clock.todayID() }
 
     var rows: SheetRows {
         guard let wb = workbook, wb.sheets.indices.contains(sheetIndex) else { return [] }

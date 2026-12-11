@@ -36,5 +36,15 @@ const snaps=[{id:"2026-10"},{id:"2026-11-28"},{id:"2026-11-05"},{id:"2026-12-02"
 out.snapshots={order:snaps.map(s=>s.id),months:W.months(snaps),
   latest:W.months(snaps).map(m=>[m,W.snapOf(snaps,m).id,(W.prevSnap(snaps,m)||{id:null}).id]),
   dlabel:["2026-12-02","2026-11"].map(x=>[x,W.dlabel(x)]),plabel:["2026-12-02","2026-11"].map(x=>[x,W.plabel(x)])};
+// Ngày dữ liệu ở cột 5
+const dcells=[46356,46356.75,20261210,"20261210","05/12/2026","5/12/2026","2026-12-05","2026-12-05T00:00:00","05-12-2026","05.12.2026","30/11/2026 00:00:00","46356","31/02/2026","13/13/2026","abc","",null,421100000,1234.5,"Ngày dữ liệu"];
+out.parseDateCell=dcells.map(v=>[v,W.parseDateCell(v)]);
+out.findDataDate=[
+ [["A","B","C","D","Ngày dữ liệu"],["x","x","x","x","10/12/2026"],["x","x","x","x","10/12/2026"],["x","x","x","x","09/12/2026"]],
+ [["A","B","C","D","E"],["x","x","x","x",46356],["x","x","x","x","30/11/2026"]],
+ [["Báo cáo ngày","","","","05/12/2026"],["A","B","C","D","E"],["x","x","x","x",""]],
+ [["A","B","C","D","E"],["x","x","x","x","T1"]],
+ [["A","B","C"],["x","y"]],
+].map(a=>[a,W.findDataDate(a)]);
 require('fs').writeFileSync('golden.json',JSON.stringify(out,(k,v)=>typeof v==="number"&&!Number.isFinite(v)?"NaN":v,1));
 console.log(JSON.stringify(out.validate.stats),out.demo.map(x=>x.n),out.computeDemo.tot,out.computeNoAvg.tot);

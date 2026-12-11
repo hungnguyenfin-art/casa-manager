@@ -62,7 +62,7 @@ struct DataView: View {
                     Text("\(PeriodID.label(m)) · \(snaps.count) bản")
                 } footer: {
                     if m == store.months.first {
-                        Text("Mỗi lần tải file lên tạo một bản theo ngày tải lên. Báo cáo tháng dùng bản mới nhất; biến động so với bản mới nhất của tháng trước. "
+                        Text("Mỗi file là một bản theo ngày dữ liệu (cột 5 của file). Báo cáo tháng dùng bản mới nhất; biến động so với bản mới nhất của tháng trước. "
                              + (store.isDemoMode ? "Chế độ DEMO: dữ liệu lưu trên máy này." : "Dữ liệu lưu trên Supabase, phân quyền bằng Row Level Security."))
                     }
                 }
@@ -182,7 +182,7 @@ struct ImportFlowView: View {
                 Task { await pick(result) }
             }
             .alert("Xác nhận nhập dữ liệu", isPresented: $confirmImport) {
-                Button(existing == nil ? "Nhập dữ liệu" : "Thay bản hôm nay", role: existing == nil ? nil : ButtonRole.destructive) {
+                Button(existing == nil ? "Nhập dữ liệu" : "Thay bản ngày này", role: existing == nil ? nil : ButtonRole.destructive) {
                     Task { await commit() }
                 }
                 Button("Huỷ", role: .cancel) {}
@@ -194,7 +194,7 @@ struct ImportFlowView: View {
         }
     }
 
-    private var existing: Period? { store.period(model.periodID) }
+    private var existing: Period? { model.periodID.isEmpty ? nil : store.period(model.periodID) }
 
     private var confirmMessage: String {
         guard let r = model.result else { return "" }
@@ -202,7 +202,7 @@ struct ImportFlowView: View {
         if r.stats.err + r.stats.dup > 0 { s += "\n\(r.stats.err) dòng lỗi và \(r.stats.dup) dòng trùng sẽ KHÔNG được nhập." }
         let others = store.snapshots(inMonth: PeriodID.month(of: model.periodID)).filter { $0.id != model.periodID }
         if !others.isEmpty { s += "\nGiữ nguyên \(others.count) bản đã nhập trước trong tháng (\(others.map { PeriodID.dayLabel($0.id) }.joined(separator: ", ")))." }
-        if let e = existing { s += "\nHôm nay đã nhập một bản lúc \(e.importedAt) (\(e.rows.count) dòng). Bản đó sẽ được thay bằng bản này; các ngày khác giữ nguyên." }
+        if let e = existing { s += "\nĐã có bản số liệu ngày \(PeriodID.dayLabel(model.periodID)) (nhập lúc \(e.importedAt), \(e.rows.count) dòng). Bản đó sẽ được thay bằng bản này; các ngày khác giữ nguyên." }
         return s
     }
 
@@ -230,18 +230,13 @@ struct ImportFlowView: View {
     @ViewBuilder
     private var chooseStep: some View {
         Section {
-            LabeledContent("Ngày báo cáo", value: PeriodID.dayLabel(model.periodID))
-            LabeledContent("Thuộc tháng", value: PeriodID.label(model.periodID))
             Picker("Đơn vị số tiền trong file", selection: $model.unit) {
                 ForEach(SourceUnit.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-            if existing != nil {
-                MessageBox(text: "Hôm nay đã nhập một bản. Nhập tiếp sẽ thay bản hôm nay (ứng dụng sẽ hỏi lại); các ngày khác giữ nguyên.", kind: .warn)
             }
         } header: {
             Text("Bản số liệu")
         } footer: {
-            Text("Ngày báo cáo luôn là ngày tải lên. Mỗi ngày một bản; báo cáo tháng dùng bản mới nhất trong tháng.")
+            Text("Ngày dữ liệu lấy ở cột 5 (cột E) của file. Mỗi ngày dữ liệu một bản; báo cáo tháng dùng bản mới nhất trong tháng.")
         }
         Section {
             Button {
@@ -254,7 +249,7 @@ struct ImportFlowView: View {
             }
             .disabled(model.isReading)
         } footer: {
-            Text("Cột bắt buộc: AC1_SEGMT (MISCODE), CIF, GL, Số tiền nguyên tệ. File .xls cũ hãy lưu lại thành .xlsx.")
+            Text("Cột bắt buộc: AC1_SEGMT (MISCODE), CIF, GL, Số tiền nguyên tệ; ngày dữ liệu ở cột 5. File .xls cũ hãy lưu lại thành .xlsx.")
         }
     }
 
@@ -262,6 +257,23 @@ struct ImportFlowView: View {
     private var mappingStep: some View {
         Section {
             LabeledContent("File", value: model.fileName)
+            if let d = model.dataDate {
+                LabeledContent("Ngày dữ liệu") {
+                    Text("\(PeriodID.dayLabel(d.id)) · ô \(d.cell)").fontWeight(.semibold)
+                }
+                LabeledContent("Thuộc tháng", value: PeriodID.label(d.id))
+            } else {
+                MessageBox(text: "Không tìm thấy ngày dữ liệu ở cột 5 (cột E). Ngày dữ liệu quyết định bản số liệu thuộc ngày/tháng nào nên không thể nhập file này.", kind: .error)
+            }
+            if let d = model.dataDate, !d.others.isEmpty {
+                MessageBox(text: "Cột 5 có nhiều ngày khác nhau (\(([d.id] + d.others).map(PeriodID.dayLabel).joined(separator: ", "))). Dùng ngày xuất hiện nhiều nhất: \(PeriodID.dayLabel(d.id)).", kind: .warn)
+            }
+            if model.dataDateInFuture {
+                MessageBox(text: "Ngày dữ liệu ở sau hôm nay — kiểm tra lại file.", kind: .warn)
+            }
+            if existing != nil {
+                MessageBox(text: "Đã có bản số liệu ngày \(PeriodID.dayLabel(model.periodID)). Nhập tiếp sẽ thay bản đó (ứng dụng sẽ hỏi lại); các ngày khác giữ nguyên.", kind: .warn)
+            }
             if let wb = model.workbook, wb.sheets.count > 1 {
                 Picker("Trang tính", selection: Binding(get: { model.sheetIndex }, set: { model.selectSheet($0) })) {
                     ForEach(wb.sheets.indices, id: \.self) { Text(wb.sheets[$0].name).tag($0) }
@@ -292,7 +304,7 @@ struct ImportFlowView: View {
                 MessageBox(text: "Có hai trường đang ghép vào cùng một cột — hãy kiểm tra lại.", kind: .warn)
             }
             Button("Kiểm tra dữ liệu") { model.validate(employees: store.employees) }
-                .disabled(!model.missing.isEmpty)
+                .disabled(!model.missing.isEmpty || model.dataDate == nil)
             Button("Chọn file khác", role: .destructive) { model.reset() }
         }
     }
@@ -333,7 +345,7 @@ struct ImportFlowView: View {
                         Text("Nhập \(r.rows.count) dòng — bản ngày \(PeriodID.dayLabel(model.periodID))").fontWeight(.semibold)
                     }
                 }
-                .disabled(importing || r.rows.isEmpty)
+                .disabled(importing || r.rows.isEmpty || model.periodID.isEmpty)
                 Button("Quay lại ghép cột") { model.step = .mapping }
             }
         }
@@ -354,7 +366,7 @@ struct ImportFlowView: View {
         importing = true
         defer { importing = false }
         do {
-            try await store.importPeriod(unit: model.unit, fileName: model.fileName, result: r)
+            try await store.importPeriod(dataDate: model.periodID, unit: model.unit, fileName: model.fileName, result: r)
             dismiss()
         } catch {
             self.error = error.localizedDescription
