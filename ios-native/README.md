@@ -65,15 +65,23 @@ Sửa `project.yml` thì tạo lại project: `xcodegen generate` (trong `ios-na
 
 ## Kết nối Supabase
 
-1. Tạo project Supabase (vùng Singapore), chạy lần lượt `supabase/schema.sql` rồi `supabase/migrations/002_ios_native.sql` trong SQL Editor.
-2. Authentication → tắt đăng ký công khai; ADMIN tạo tài khoản, thêm dòng vào `user_roles` (STAFF bắt buộc có MISCODE).
-3. Điền `Config/Supabase.xcconfig` (máy Mac) **hoặc** biến `SUPABASE_URL`, `SUPABASE_ANON_KEY` trong nhóm `supabase` của Codemagic:
+Project **casa-manager** (`pskrttnrqokonlnvdzxr`, vùng ap-southeast-2) đã được dựng ngày 11/12/2026:
+`schema.sql` → `002_ios_native` → `003_revoke_anon_helpers` → `004_table_grants`. `Config/Supabase.xcconfig` đã điền URL và khoá **publishable**.
+
+Dựng lại ở project khác: chạy lần lượt `supabase/schema.sql` rồi các file trong `supabase/migrations/` theo số thứ tự.
+
+Việc còn lại trên trang Supabase:
+1. **Authentication → Sign In / Providers → tắt "Allow new users to sign up"** (hiện đang bật; người tự đăng ký vẫn không thấy dữ liệu vì chưa có vai trò, nhưng nên tắt).
+2. **Authentication → Users → Add user → Create new user** cho từng người (tích *Auto Confirm User*).
+3. Gắn vai trò (SQL Editor):
+   ```sql
+   insert into public.user_roles (user_id, role, miscode)
+   select id, 'ADMIN', null from auth.users where email = 'email-cua-ban@...';
+   -- STAFF bắt buộc có MISCODE:  select id, 'STAFF', 'D01800420' from auth.users where email = '...';
    ```
-   SUPABASE_URL = https:/$()/<mã-project>.supabase.co
-   SUPABASE_ANON_KEY = sb_publishable_...
-   ```
-   Chỉ dùng khoá **publishable/anon**. Không bao giờ đưa khoá `service_role` vào app hay repo.
-4. Kiểm tra phân quyền trên Postgres trống: `PGHOST=... ./supabase/tests/run_tests.sh` (22 kiểm tra RLS).
+
+Chỉ dùng khoá **publishable/anon** trong app. Không bao giờ đưa khoá `service_role`/secret vào app hay repo.
+Kiểm tra phân quyền trên Postgres trống: `PGHOST=... ./supabase/tests/run_tests.sh` (23 kiểm tra).
 
 ## Giữ logic web và iOS giống nhau
 
@@ -83,5 +91,5 @@ Sửa logic trong `claude-artifact/index.html` → chạy `scripts/golden/make_g
 
 - Xcode → Signing & Capabilities: chọn Team (hoặc để Codemagic ký tự động).
 - Tạo App ID `vn.casamanager.app` + app trong App Store Connect, thêm API Key vào Codemagic tên `CASA ASC Key`.
-- Tạo project Supabase và điền URL/khoá (bước trên).
+- Tắt đăng ký công khai, tạo tài khoản và gắn vai trò trên Supabase (bước trên).
 - Thử trên iPhone/iPad thật: Face ID, mở file từ app Tệp/Zalo, bảng Chia sẻ.

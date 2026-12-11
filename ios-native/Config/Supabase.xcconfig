@@ -1,6 +1,5 @@
-// Cấu hình máy chủ Supabase cho CASA Manager.
-// Chỉ điền khoá PUBLISHABLE / ANON (được phép nằm trong app). TUYỆT ĐỐI không điền khoá service_role.
+// Cấu hình máy chủ Supabase cho CASA Manager (project "casa-manager", vùng ap-southeast-2).
+// Chỉ chứa khoá PUBLISHABLE – được phép nằm trong app. TUYỆT ĐỐI không điền khoá service_role / secret.
 // Dấu // trong URL phải viết là /$()/ vì xcconfig coi // là chú thích.
-// Để trống thì app chỉ chạy chế độ DEMO trên máy.
-SUPABASE_URL =
-SUPABASE_ANON_KEY =
+SUPABASE_URL = https:/$()/pskrttnrqokonlnvdzxr.supabase.co
+SUPABASE_ANON_KEY = sb_publishable_L2B68GSGdr6ie4ErnRkFxA_DQ2jxNm9

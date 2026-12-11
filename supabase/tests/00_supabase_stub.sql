@@ -12,5 +12,4 @@ $$;
 grant usage on schema auth to anon, authenticated;
 grant execute on function auth.uid() to anon, authenticated;
 grant usage on schema public to anon, authenticated;
-alter default privileges in schema public grant select, insert, update, delete on tables to authenticated;
-alter default privileges in schema public grant usage, select on sequences to authenticated;
+-- Giống project Supabase mới: KHÔNG tự cấp quyền bảng cho anon/authenticated – quyền do migrations cấp.

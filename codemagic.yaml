@@ -45,17 +45,18 @@ workflows:
     integrations:
       app_store_connect: CASA ASC Key           # tên khoá API bạn đặt trong Codemagic
     environment:
-      groups:
-        - supabase
       ios_signing:
         distribution_type: app_store
         bundle_identifier: vn.casamanager.app   # trùng PRODUCT_BUNDLE_IDENTIFIER trong ios-native/project.yml
       xcode: latest
     scripts:
-      - name: Ghi cấu hình Supabase
+      - name: Ghi cấu hình Supabase (chỉ khi có biến môi trường; không thì dùng giá trị trong repo)
         script: |
-          URL_ESC=$(echo "$SUPABASE_URL" | sed 's#//#/$()/#')
-          printf 'SUPABASE_URL = %s\nSUPABASE_ANON_KEY = %s\n' "$URL_ESC" "$SUPABASE_ANON_KEY" > ios-native/Config/Supabase.xcconfig
+          if [ -n "${SUPABASE_URL:-}" ] && [ -n "${SUPABASE_ANON_KEY:-}" ]; then
+            URL_ESC=$(echo "$SUPABASE_URL" | sed 's#//#/$()/#')
+            printf 'SUPABASE_URL = %s\nSUPABASE_ANON_KEY = %s\n' "$URL_ESC" "$SUPABASE_ANON_KEY" > ios-native/Config/Supabase.xcconfig
+          fi
+          grep -q 'supabase.co' ios-native/Config/Supabase.xcconfig || { echo "Thiếu cấu hình Supabase"; exit 1; }
       - name: Đặt số build
         script: |
           cd ios-native

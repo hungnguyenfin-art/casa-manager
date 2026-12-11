@@ -59,7 +59,9 @@ do $$ begin
   raise exception 'KIỂM TRA THẤT BẠI: STAFF không được nhập';
 exception when insufficient_privilege then null; end $$;
 select pg_temp.check(true, 'STAFF bị chặn nhập dữ liệu');
-update public.casa_records set casa_end = 0;      -- RLS: không có dòng nào được phép sửa
+do $$ begin
+  update public.casa_records set casa_end = 0;    -- bị chặn bởi quyền bảng hoặc RLS
+exception when insufficient_privilege then null; end $$;
 delete from public.reporting_periods;              -- RLS: không có dòng nào được phép xoá
 insert into public.account_deletion_requests (email, reason) values ('vu@demo.vn', 'nghỉ việc');
 reset role;
@@ -99,8 +101,16 @@ update public.employees set active = false where miscode = 'D14074796';
 do $$ begin
   delete from public.employees where miscode = 'D19961009';
   if found then raise exception 'KIỂM TRA THẤT BẠI: không được xoá cứng cán bộ'; end if;
+exception when insufficient_privilege then null;   -- không cấp quyền DELETE: đúng chủ ý
 end $$;
 reset role;
 select pg_temp.check((select active = false from public.employees where miscode = 'D14074796'), 'ADMIN ngừng hoạt động được cán bộ');
 select pg_temp.check((select count(*) from public.employees) = 10, 'không xoá cứng cán bộ có dữ liệu');
+select pg_temp.login('00000000-0000-0000-0000-00000000000a');
+do $$ begin
+  truncate public.casa_records;
+  raise exception 'KIỂM TRA THẤT BẠI: TRUNCATE bỏ qua RLS, không được phép';
+exception when insufficient_privilege then null; end $$;
+reset role;
+select pg_temp.check((select count(*) from public.casa_records) = 3, 'không ai TRUNCATE được bảng (TRUNCATE bỏ qua RLS)');
 \echo 'TẤT CẢ KIỂM TRA RLS ĐỀU ĐẠT'

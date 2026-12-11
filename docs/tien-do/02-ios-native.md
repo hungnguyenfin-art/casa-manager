@@ -25,7 +25,17 @@
 ## Chưa thử
 - **Chưa build bằng Xcode** (môi trường không có máy Mac): phần SwiftUI chưa được biên dịch/kiểm tra kiểu. Chạy Codemagic `ios-native-test` hoặc GitHub Actions để có kết quả build + test thật.
 - Chưa chạy trên iPhone/iPad thật (Face ID, mở file từ Tệp/Zalo, bảng Chia sẻ).
-- Chưa có project Supabase thật (việc tạo project cần chủ tài khoản đồng ý).
+- Chưa có tài khoản đăng nhập nào trên Supabase thật nên chưa thử đăng nhập/nhập dữ liệu đầu-cuối từ app.
+- Đăng ký công khai trên Supabase đang bật – cần tắt trong Dashboard.
+
+## Supabase thật (11/12/2026)
+- Project `casa-manager` (`pskrttnrqokonlnvdzxr`, ap-southeast-2) do chủ tài khoản tạo. Đã áp `001_schema`, `002_ios_native`, `003_revoke_anon_helpers`, `004_table_grants`.
+- Phát hiện: project Supabase mới **không tự cấp quyền bảng** cho `authenticated` → app sẽ lỗi "permission denied" sau đăng nhập. Sửa bằng `004_table_grants` (cấp tối thiểu, thu hồi TRUNCATE vì TRUNCATE bỏ qua RLS). Bản giả lập test đổi theo (không cấp quyền mặc định) để bắt được lỗi này về sau.
+- Kiểm tra trực tiếp trên máy chủ thật bằng khoá publishable khi chưa đăng nhập: mọi bảng và hàm `import_period`, `my_role` đều bị từ chối; sai mật khẩu trả `invalid_credentials` (app đổi thành "Email hoặc mật khẩu không đúng.").
+- Security Advisor: còn 1 cảnh báo chủ ý (`my_role`/`my_miscode` gọi được khi đã đăng nhập – cần cho RLS, chỉ trả về vai trò của chính người gọi). Performance Advisor: vài gợi ý tối ưu cho dữ liệu lớn, chưa cần ở quy mô chi nhánh.
+- `ios-native/Config/Supabase.xcconfig` đã điền URL + khoá publishable; test `ConfigFileTests` bảo đảm app đọc đúng và không có khoá secret.
+- Test RLS cục bộ: 23/23 đạt; `swift test`: 37/37 đạt.
 
 ## Nhật ký
 - 11/12/2026: tạo app iOS native, CasaCore, migration, test RLS, workflow build.
+- 11/12/2026 (tối): dựng Supabase thật, thêm migration 003–004, điền cấu hình app.
