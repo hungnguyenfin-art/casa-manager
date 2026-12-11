@@ -141,6 +141,8 @@ struct CustomerRow: View {
     let customer: CustomerSummary
     var rank: Int? = nil
     var staffName: String? = nil
+    /// Số dư các kỳ trước để so sánh (báo cáo chuyên viên).
+    var history: String? = nil
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.Space.m) {
@@ -162,6 +164,9 @@ struct CustomerRow: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+                if let history {
+                    Text(history).font(.caption2.monospacedDigit()).foregroundStyle(.secondary).lineLimit(2)
+                }
             }
             Spacer(minLength: Theme.Space.s)
             VStack(alignment: .trailing, spacing: 2) {

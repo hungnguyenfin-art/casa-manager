@@ -90,9 +90,22 @@ struct StaffDetailView: View {
         .sheet(isPresented: $showExport) { ExportView(initialScope: .staff(mis)) }
     }
 
+    /// Dòng so sánh 3 kỳ: "31/10/2026: 1.000,00 · 30/11/2026: 1.500,00" (CK hiện ở cột phải).
+    static func history(_ c: CustomerSummary, report r: CasaReport, earlier: CasaStore.EarlierSnapshot?) -> String? {
+        guard !r.hasAvg, !r.noBase else { return nil }
+        guard let prevID = r.basePeriodID else { return nil }
+        let tag: (String) -> String = { $0.count > 7 ? PeriodID.dayLabel($0) : "CK " + PeriodID.short($0) }
+        var parts: [String] = []
+        if let e = earlier { parts.append("\(tag(e.periodID)): \(e.value(for: c).map(Fmt.money) ?? "—")") }
+        parts.append("\(tag(prevID)): \(Fmt.money(c.base))")
+        return parts.joined(separator: " · ")
+    }
+
     private func content(_ r: CasaReport) -> some View {
         let s = r.staff.first { $0.mis == mis }
         let list = CustomerQuery.apply(r.customers, search: search, filter: filter, sort: sort)
+        let earlier = store.earlierSnapshot(mis: mis)
+        let ckLabel = r.periodID.count > 7 ? "CASA cuối kỳ (ngày \(PeriodID.dayLabel(r.periodID)))" : "CASA cuối kỳ"
         return List {
             Section {
                 if r.isDemo { DemoBanner() }
@@ -102,8 +115,9 @@ struct StaffDetailView: View {
                     KPIGrid {
                         KPICard(label: "Số khách hàng", value: Fmt.int(s?.customerCount ?? 0),
                                 sub: "\(s?.increased ?? 0) tăng · \(s?.decreased ?? 0) giảm")
+                        if let earlier { KPICard(label: earlier.label, value: Fmt.money(earlier.total)) }
                         KPICard(label: r.baseLabel, value: Fmt.money(s?.base ?? .nan))
-                        KPICard(label: "CASA cuối kỳ", value: Fmt.money(s?.end ?? 0))
+                        KPICard(label: ckLabel, value: Fmt.money(s?.end ?? 0))
                         KPICard(label: "Chênh lệch CK − \(r.baseShort)", value: Fmt.signed(s?.diff ?? .nan), trend: s?.diff)
                         KPICard(label: "Tăng trưởng", value: Fmt.percent(s?.growth ?? .nan), trend: s?.growth)
                     }
@@ -126,7 +140,9 @@ struct StaffDetailView: View {
                     Text("Không có khách hàng phù hợp.").foregroundStyle(.secondary)
                 }
                 ForEach(list.prefix(limit)) { c in
-                    Button { selected = c } label: { CustomerRow(customer: c) }
+                    Button { selected = c } label: {
+                        CustomerRow(customer: c, history: Self.history(c, report: r, earlier: earlier))
+                    }
                         .buttonStyle(.plain)
                 }
                 if list.count > limit {

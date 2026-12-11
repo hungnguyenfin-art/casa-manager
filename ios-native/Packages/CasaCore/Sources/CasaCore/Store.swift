@@ -68,6 +68,28 @@ public final class CasaStore {
         return r
     }
 
+    /// Kỳ thứ 3 để so sánh trong báo cáo chuyên viên: bản mới nhất của tháng liền trước kỳ trước
+    /// (giống bản web). `nil` nếu chưa có dữ liệu đó – không tự tạo số.
+    public struct EarlierSnapshot: Sendable {
+        public let periodID: String
+        public let label: String
+        public let total: Double
+        /// CASA cuối kỳ theo khách hàng, khoá `mis|cif`.
+        public let values: [String: Double]
+        public func value(for c: CustomerSummary) -> Double? { values[c.id] }
+    }
+
+    public func earlierSnapshot(periodID: String? = nil, mis: String? = nil) -> EarlierSnapshot? {
+        let month = PeriodID.month(of: periodID ?? currentPeriodID)
+        guard let p = latest(inMonth: month), p.hasAvg == false,
+              let prev = previous(ofMonth: month),
+              let p2 = previous(ofMonth: PeriodID.month(of: prev.id)) else { return nil }
+        let scope: String? = role == .staff ? viewScopeMis : mis
+        let r = Calculator.compute(p2, mis: scope, previous: nil)
+        return EarlierSnapshot(periodID: p2.id, label: PeriodID.casaLabel(p2.id), total: r.totals.end,
+                               values: Dictionary(r.customers.map { ($0.id, $0.end) }, uniquingKeysWith: +))
+    }
+
     /// Danh sách cán bộ mà vai trò hiện tại được xem.
     public var visibleEmployees: [Employee] {
         guard role == .staff else { return employees }

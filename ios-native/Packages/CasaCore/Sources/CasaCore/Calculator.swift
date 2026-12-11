@@ -41,9 +41,9 @@ public struct CasaReport: Sendable {
     public let periodID: String
     public let isDemo: Bool
     public let hasAvg: Bool
-    /// "CASA bình quân" hoặc "CASA CK 10/2026" hoặc "CASA kỳ trước".
+    /// "CASA bình quân", "CASA ngày 30/11/2026", "CASA CK 10/2026" (bản cả tháng) hoặc "CASA kỳ trước".
     public let baseLabel: String
-    /// "BQ" hoặc "kỳ trước".
+    /// "BQ", "ngày 30/11/2026" hoặc "kỳ trước".
     public let baseShort: String
     /// Kỳ đầu tiên, chưa có mốc để tính biến động.
     public let noBase: Bool
@@ -51,6 +51,8 @@ public struct CasaReport: Sendable {
     public let customers: [CustomerSummary]
     public let staff: [StaffSummary]
     public let totals: Totals
+    /// Mã bản dùng làm mốc so sánh (kỳ trước); `nil` nếu dùng CASA bình quân hoặc chưa có kỳ trước.
+    public var basePeriodID: String? = nil
 
     public var activeCustomers: [CustomerSummary] { customers.filter { !$0.lost } }
     /// Tháng của báo cáo ("2026-12").
@@ -124,13 +126,14 @@ public enum Calculator {
 
         let baseLabel: String
         if hasAvg { baseLabel = "CASA bình quân" }
-        else if let previous { baseLabel = "CASA CK " + PeriodID.short(previous.id) }
+        else if let previous { baseLabel = PeriodID.casaLabel(previous.id) }
         else { baseLabel = "CASA kỳ trước" }
 
         return CasaReport(periodID: period.id, isDemo: period.isDemo, hasAvg: hasAvg, baseLabel: baseLabel,
-                          baseShort: hasAvg ? "BQ" : "kỳ trước", noBase: !hasAvg && previous == nil,
+                          baseShort: hasAvg ? "BQ" : (previous.map { $0.id.count > 7 ? "ngày " + PeriodID.dayLabel($0.id) : "kỳ trước" } ?? "kỳ trước"), noBase: !hasAvg && previous == nil,
                           customers: customers, staff: staff,
-                          totals: Totals(customerCount: activeCIFs.count, base: base, end: end))
+                          totals: Totals(customerCount: activeCIFs.count, base: base, end: end),
+                          basePeriodID: hasAvg ? nil : previous?.id)
     }
 
     /// Top theo trị tuyệt đối của biến động (giữ dấu), bỏ dòng chưa tính được.

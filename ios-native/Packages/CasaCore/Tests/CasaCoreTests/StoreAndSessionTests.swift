@@ -137,7 +137,8 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(store.currentPeriodID, "2026-12")
         XCTAssertEqual(store.report()?.totals.end, 2000)
         XCTAssertEqual(store.report()?.totals.diff, 500)
-        XCTAssertEqual(store.report()?.baseLabel, "CASA CK 11/2026")
+        XCTAssertEqual(store.report()?.baseLabel, "CASA ngày 28/11/2026")
+        XCTAssertNil(store.earlierSnapshot(), "chưa có tháng trước nữa thì không có cột thứ 3")
 
         try await store.importPeriod(dataDate: "2026-12-11", unit: .dong, fileName: "dec11", result: file(2e9))
         XCTAssertEqual(store.report()?.totals.end, 2500, "báo cáo tháng dùng bản mới nhất")
@@ -298,5 +299,31 @@ final class SessionTests: XCTestCase {
         XCTAssertNil(SupabaseConfig(info: ["SUPABASE_URL": "http://x.supabase.co", "SUPABASE_ANON_KEY": "k"]))
         XCTAssertNil(SupabaseConfig(info: ["SUPABASE_URL": "https://x.supabase.co", "SUPABASE_ANON_KEY": ""]))
         XCTAssertEqual(SupabaseConfig(info: ["SUPABASE_URL": "https://x.supabase.co", "SUPABASE_ANON_KEY": "k"])?.anonKey, "k")
+    }
+}
+
+final class ThreePeriodTests: XCTestCase {
+    private func period(_ id: String, _ amts: [Double?]) -> Period {
+        let rows = amts.enumerated().compactMap { i, a in
+            a.map { CasaRow(mis: "D19961009", cif: "DEMO\(i)", cname: "KH DEMO \(i)", acct: "T\(i)", type: "", gl: "421100000", avg: nil, end: $0) }
+        }
+        return Period(id: id, unit: .trieu, fileName: "t.xlsx", importedAt: "x", isDemo: true, hasAvg: false, excluded: 0, rows: rows)
+    }
+
+    func testLabelsAndThirdSnapshot() {
+        let oct = period("2026-10-31", [1000, 2000, nil])
+        let nov = period("2026-11-30", [1500, 1000, 300])
+        let dec = period("2026-12-11", [2000, 500, 400])
+        let r = Calculator.compute(dec, mis: nil, previous: nov)
+        XCTAssertEqual(r.baseLabel, "CASA ngày 30/11/2026")
+        XCTAssertEqual(r.baseShort, "ngày 30/11/2026")
+        XCTAssertEqual(r.basePeriodID, "2026-11-30")
+        XCTAssertEqual(Calculator.compute(dec, mis: nil, previous: period("2026-11", [1])).baseLabel, "CASA CK 11/2026")
+        XCTAssertEqual(PeriodID.casaLabel("2026-10-31"), "CASA ngày 31/10/2026")
+        // Kỳ thứ 3 = bản mới nhất của tháng liền trước kỳ trước
+        let periods = [oct, nov, dec]
+        let prev = PeriodID.latest(before: "2026-12", of: periods)
+        XCTAssertEqual(prev?.id, "2026-11-30")
+        XCTAssertEqual(PeriodID.latest(before: PeriodID.month(of: prev!.id), of: periods)?.id, "2026-10-31")
     }
 }

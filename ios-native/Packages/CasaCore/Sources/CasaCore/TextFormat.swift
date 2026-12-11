@@ -155,6 +155,11 @@ public enum PeriodID {
         String(format: "%04d-%02d-%02d", year, month, day)
     }
 
+    /// Nhãn cột CASA của một bản: "CASA ngày 30/11/2026" (bản theo ngày) hoặc "CASA CK 11/2026" (bản cả tháng).
+    public static func casaLabel(_ id: String) -> String {
+        id.count > 7 ? "CASA ngày " + dayLabel(id) : "CASA CK " + short(id)
+    }
+
     /// "2026-11" → "11/2026".
     public static func short(_ id: String) -> String {
         label(id).replacingOccurrences(of: "Tháng ", with: "")

@@ -401,8 +401,9 @@ function compute(p,mis,prev){
  const sm=new Map();for(const c of customers){let s=sm.get(c.mis);if(!s){s={mis:c.mis,cifs:new Set(),avg:0,end:0,inc:0,dec:0};sm.set(c.mis,s)}if(!c.lost)s.cifs.add(c.cif);s.avg+=c.avg;s.end+=c.end;if(c.diff>0)s.inc++;else if(c.diff<0)s.dec++}
  const staff=[...sm.values()].map(s=>({mis:s.mis,n:s.cifs.size,avg:s.avg,end:s.end,diff:s.end-s.avg,g:s.avg?(s.end-s.avg)/s.avg:NaN,inc:s.inc,dec:s.dec}));
  const avg=staff.reduce((a,s)=>a+s.avg,0),end=staff.reduce((a,s)=>a+s.end,0);
- const bl=hasAvg?"CASA bình quân":prev?"CASA CK "+plabel(prev.id).replace("Tháng ",""):"CASA kỳ trước",bs=hasAvg?"BQ":"kỳ trước";
+ const bl=hasAvg?"CASA bình quân":prev?casaLbl(prev.id):"CASA kỳ trước",bs=hasAvg?"BQ":prev&&String(prev.id).length>7?"ngày "+dlabel(prev.id):"kỳ trước";
  return {hasAvg,bl,bs,noBase:!hasAvg&&!prev,customers,staff,tot:{n:new Set(customers.filter(c=>!c.lost).map(c=>c.cif)).size,avg,end,diff:end-avg,g:avg?(end-avg)/avg:NaN}}}
+const casaLbl=id=>String(id).length>7?"CASA ngày "+dlabel(id):"CASA CK "+plabel(id).replace("Tháng ","");
 const topAbs=(arr,n=10)=>arr.filter(c=>Number.isFinite(c.diff)).sort((a,b)=>Math.abs(b.diff)-Math.abs(a.diff)).slice(0,n);
 
 /* ============ DỮ LIỆU DEMO (giả lập, không phải khách hàng thật) ============ */
@@ -426,10 +427,10 @@ function DivBars({items:all,label}){const items=all.filter(s=>Number.isFinite(s.
   return html`<div className="brow" key=${i}><div className="n" title=${label(s)}>${label(s)}</div><div className="div">
    <i style=${{left:pos?"50%":(50-w)+"%",width:Math.max(.4,w)+"%",background:pos?"var(--up)":"var(--dn)"}}></i>
    <b className=${pos?"up":"dn"} style=${pos?{left:`calc(${50+w}% + 6px)`}:{right:`calc(${50+w}% + 6px)`}}>${fs(s.diff)}</b></div></div>`})}</div>`}
-function MoverTable({rows,name,onPick,showStaff=true,sortCk,onSortCk}){
+function MoverTable({rows,name,onPick,showStaff=true,sortCk,onSortCk,extra,ckSub}){
  if(!rows.length)return html`<p className="mute">Không có khách hàng.</p>`;
- return html`<div className="scroll"><table className="stack"><thead><tr><th>#</th><th>Khách hàng</th>${showStaff&&html`<th>Chuyên viên</th>`}<th className="num">${BL}</th><th className="num">${onSortCk?html`<button className="sortbtn" title="Sắp xếp theo CASA cuối kỳ" aria-label=${"Sắp xếp CASA CK "+(sortCk==="desc"?"từ thấp đến cao":"từ cao đến thấp")} onClick=${onSortCk}>CASA CK ${sortCk==="desc"?"▼":sortCk==="asc"?"▲":"⇅"}</button>`:"CASA CK"}</th><th className="num">Biến động</th></tr></thead><tbody>
- ${rows.map((c,i)=>html`<tr key=${c.mis+c.cif} className="click" onClick=${()=>onPick&&onPick(c)}><td>${i+1}</td><td><b>${c.name||"(không tên)"}</b><div className="mute" style=${{fontSize:12}}>${c.cif}</div></td>${showStaff&&html`<td>${short(name(c.mis))}</td>`}<td className="num">${fm(c.avg)}</td><td className="num">${fm(c.end)}</td><td className=${"num "+cls(c.diff)}><b>${fs(c.diff)}</b> <span className=${"chip "+cls(c.diff)}>${c.diff>0?"Tăng":c.diff<0?"Giảm":"Không đổi"}</span></td></tr>`)}
+ return html`<div className="scroll"><table className="stack"><thead><tr><th>#</th><th>Khách hàng</th>${showStaff&&html`<th>Chuyên viên</th>`}${extra&&html`<th className="num">${extra.label}</th>`}<th className="num">${BL}</th><th className="num">${onSortCk?html`<button className="sortbtn" title="Sắp xếp theo CASA cuối kỳ" aria-label=${"Sắp xếp CASA CK "+(sortCk==="desc"?"từ thấp đến cao":"từ cao đến thấp")} onClick=${onSortCk}>CASA CK ${sortCk==="desc"?"▼":sortCk==="asc"?"▲":"⇅"}</button>`:"CASA CK"}${ckSub&&html`<div className="mute" style=${{fontSize:11,fontWeight:400}}>${" "+ckSub}</div>`}</th><th className="num">Biến động</th></tr></thead><tbody>
+ ${rows.map((c,i)=>html`<tr key=${c.mis+c.cif} className="click" onClick=${()=>onPick&&onPick(c)}><td>${i+1}</td><td><b>${c.name||"(không tên)"}</b><div className="mute" style=${{fontSize:12}}>${c.cif}</div></td>${showStaff&&html`<td>${short(name(c.mis))}</td>`}${extra&&html`<td className="num">${extra.get(c)==null?html`<span className="mute">—</span>`:fm(extra.get(c))}</td>`}<td className="num">${fm(c.avg)}</td><td className="num">${fm(c.end)}</td><td className=${"num "+cls(c.diff)}><b>${fs(c.diff)}</b> <span className=${"chip "+cls(c.diff)}>${c.diff>0?"Tăng":c.diff<0?"Giảm":"Không đổi"}</span></td></tr>`)}
  </tbody></table></div>`}
 function Dialog({d,close}){if(!d)return null;
  return html`<div className="dlg" role="dialog" aria-modal="true" onClick=${e=>{if(e.target===e.currentTarget)close()}}><div>
@@ -528,16 +529,22 @@ async function sampleFile(emps){const R=rng(7);const H=["AC1_SEGMT","AC1_SEGMT_D
 /* ---------- C. BÁO CÁO CHUYÊN VIÊN ---------- */
 function StaffReport({P,periods,emps,name,role,me,onPick}){
  const [mis,setMis]=useState(role==="STAFF"?me:emps[0]?.mis);const [q,setQ]=useState("");const [dir,setDir]=useState("all");const [ord,setOrd]=useState("abs");
- const sel=role==="STAFF"?me:mis;const calc=useMemo(()=>compute(P,sel,P?prevSnap(periods,mkey(P.id)):null),[P,sel,periods]);setLbl(calc);
+ const sel=role==="STAFF"?me:mis;const prev=P?prevSnap(periods,mkey(P.id)):null;const calc=useMemo(()=>compute(P,sel,prev),[P,sel,prev]);setLbl(calc);
+ // Kỳ thứ 3 để so sánh: bản mới nhất của tháng liền trước kỳ trước (chỉ hiện khi có dữ liệu thật, không tự tạo số)
+ const prev2=prev&&!calc?.hasAvg?prevSnap(periods,mkey(prev.id)):null;
+ const c3=useMemo(()=>prev2?compute(prev2,sel,null):null,[prev2,sel]);
+ const m3=useMemo(()=>c3?new Map(c3.customers.map(c=>[c.mis+"|"+c.cif,c.end])):null,[c3]);
+ const extra=c3?{label:casaLbl(prev2.id),get:c=>m3.has(c.mis+"|"+c.cif)?m3.get(c.mis+"|"+c.cif):null}:null;
+ const ckSub=P&&String(P.id).length>7?"ngày "+dlabel(P.id):null;
  if(!P)return html`<${Empty}>Chưa có dữ liệu kỳ báo cáo.<//>`;
  const s=calc.staff[0]||{n:0,avg:0,end:0,diff:0,g:NaN,inc:0,dec:0};
  const list=calc.customers.filter(c=>(dir==="all"||(dir==="up"?c.diff>0:c.diff<0))&&(!q||norm(c.name+c.cif).includes(norm(q)))).sort(ord==="desc"?(a,b)=>b.end-a.end:ord==="asc"?(a,b)=>a.end-b.end:(a,b)=>(Math.abs(b.diff)||0)-(Math.abs(a.diff)||0));
  return html`<section className="hero"><div className="row" style=${{justifyContent:"space-between"}}><h1>${name(sel)}</h1>${role!=="STAFF"&&html`<select aria-label="Chọn chuyên viên" value=${mis} onChange=${e=>setMis(e.target.value)} style=${{color:"var(--ink)"}}>${emps.map(e=>html`<option key=${e.mis} value=${e.mis}>${e.name} — ${e.mis}</option>`)}</select>`}</div><p>MISCODE ${sel} · ${plabel(P.id)} · triệu đồng</p>
- <div className="kpis"><${Kpi} l="Số khách hàng" v=${s.n} s=${`${s.inc} tăng · ${s.dec} giảm`}/><${Kpi} l=${BL} v=${fm(s.avg)}/><${Kpi} l="CASA cuối kỳ" v=${fm(s.end)}/><${Kpi} l=${"Chênh lệch CK − "+BS} v=${fs(s.diff)} c=${cls(s.diff)}/><${Kpi} l="Tăng trưởng" v=${fp(s.g)} c=${cls(s.g)}/></div></section>
+ <div className="kpis"><${Kpi} l="Số khách hàng" v=${s.n} s=${`${s.inc} tăng · ${s.dec} giảm`}/>${c3&&html`<${Kpi} l=${extra.label} v=${fm(c3.tot.end)}/>`}<${Kpi} l=${BL} v=${fm(s.avg)}/><${Kpi} l=${"CASA cuối kỳ"+(ckSub?" ("+ckSub+")":"")} v=${fm(s.end)}/><${Kpi} l=${"Chênh lệch CK − "+BS} v=${fs(s.diff)} c=${cls(s.diff)}/><${Kpi} l="Tăng trưởng" v=${fp(s.g)} c=${cls(s.g)}/></div></section>
  ${!calc.customers.length?html`<${Empty}>Chuyên viên này không có khách hàng KKH trong kỳ.<//>`:html`
  <div className="card"><header><h3>10 khách hàng biến động lớn nhất trong tháng</h3></header><${DivBars} items=${topAbs(calc.customers)} label=${c=>c.name||c.cif}/></div>
  <div className="card"><header><h3>Danh sách khách hàng</h3><div className="row"><input type="search" placeholder="Tìm tên hoặc CIF" value=${q} onInput=${e=>setQ(e.target.value)}/><select value=${dir} onChange=${e=>setDir(e.target.value)}><option value="all">Tất cả</option><option value="up">Tăng CASA</option><option value="dn">Giảm CASA</option></select><select aria-label="Sắp xếp" value=${ord} onChange=${e=>setOrd(e.target.value)}><option value="abs">Biến động lớn nhất</option><option value="desc">CASA CK: cao → thấp</option><option value="asc">CASA CK: thấp → cao</option></select></div></header>
- <${MoverTable} rows=${list.slice(0,300)} name=${name} onPick=${onPick} showStaff=${false} sortCk=${ord==="abs"?null:ord} onSortCk=${()=>setOrd(ord==="desc"?"asc":"desc")}/>${list.length>300&&html`<p className="mute">Đang hiển thị 300/${list.length} khách hàng — dùng ô tìm kiếm để thu hẹp.</p>`}</div>`}`}
+ <${MoverTable} rows=${list.slice(0,300)} name=${name} onPick=${onPick} showStaff=${false} extra=${extra} ckSub=${ckSub} sortCk=${ord==="abs"?null:ord} onSortCk=${()=>setOrd(ord==="desc"?"asc":"desc")}/>${list.length>300&&html`<p className="mute">Đang hiển thị 300/${list.length} khách hàng — dùng ô tìm kiếm để thu hẹp.</p>`}</div>`}`}
 
 /* ---------- D. TOP BIẾN ĐỘNG ---------- */
 function TopMovers({calc,name,role,onPick}){

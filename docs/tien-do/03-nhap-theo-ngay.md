@@ -30,3 +30,9 @@
 
 ## Chưa thử
 - Phần SwiftUI chưa build Xcode (như mục 02).
+
+## Báo cáo chuyên viên: so sánh 3 kỳ (11/12/2026, 21:00)
+- Nhãn "CASA kỳ trước" → **"CASA ngày 30/11/2026"** (ngày của bản dùng làm mốc). Chênh lệch ghi "CK − ngày 30/11/2026".
+- Thêm cột **kỳ thứ 3**: bản mới nhất của tháng liền trước kỳ trước (vd 31/10/2026). Không có dữ liệu tháng đó thì không hiện cột; khách hàng không có ở kỳ đó hiện "—" (không tự tạo số).
+- Cột CASA CK ghi kèm ngày của bản hiện tại. iOS: thẻ KPI thêm kỳ thứ 3, mỗi dòng khách hàng có dòng phụ "31/10/2026: … · 30/11/2026: …".
+- Kiểm thử: web Playwright 3 file (31/10, 30/11, 11/12) ra đúng 3 cột; iOS 45/45 test đạt.
