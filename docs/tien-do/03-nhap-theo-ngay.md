@@ -4,7 +4,7 @@
 **Cập nhật (11/12/2026, 20:30):** ngày của bản số liệu lấy từ **cột 5 (cột E) của file Excel**, thay cho ngày tải lên.
 
 ## Quy tắc
-- Mỗi file tạo **một bản** mã `YYYY-MM-DD` = **ngày dữ liệu ở cột 5 (cột E)**. Nhận số ngày Excel (ô định dạng ngày), `dd/mm/yyyy` (cả `-` `.`), `yyyy-mm-dd`, `yyyymmdd`, bỏ phần giờ. Quét cả cột, lấy ngày xuất hiện nhiều nhất (bằng nhau lấy ngày sau); có nhiều ngày thì cảnh báo; ngày sau hôm nay thì cảnh báo; **không có ngày thì chặn nhập**.
+- Mỗi file tạo **một bản** mã `YYYY-MM-DD` = **ngày dữ liệu ở cột 5 (cột E)**. Ngày lặp lại trên mọi dòng của cột 5. Nhận số ngày Excel (ô định dạng ngày), `dd/mm/yyyy`, `dd/mm/yy` (cả `-` `.`), `yyyy-mm-dd`, `yyyymmdd`, `dd-MON-yy(yy)` (vd `30-NOV-26`, `30NOV2026`), bỏ phần giờ. Quét cả cột, lấy ngày xuất hiện nhiều nhất (bằng nhau lấy ngày sau); có nhiều ngày thì cảnh báo; ngày sau hôm nay thì cảnh báo; **không có ngày thì chặn nhập**.
 - Cùng ngày dữ liệu nhập lại: thay bản của ngày đó (hỏi xác nhận). Các ngày khác trong tháng giữ nguyên.
 - Báo cáo, xuất file chọn theo **tháng**, dùng **bản mới nhất** trong tháng. Biến động so với bản mới nhất của tháng trước gần nhất.
 - Dữ liệu cũ mã `YYYY-MM` (kể cả DEMO) đọc như bản "cả tháng", xếp trước các bản theo ngày của cùng tháng.
@@ -23,6 +23,8 @@
 ## Kiểm thử ngày ở cột 5
 - Web (Playwright, giả lập tải lên ngày 11/12): ô ngày Excel 30/11/2026 → bản 30/11 thuộc tháng 11; chữ `05/12/2026` → 05/12; số `20261210` → 10/12 (báo cáo tháng 12 dùng 10/12, +1.000 so với CK 11/2026); cột có 2 ngày → cảnh báo, dùng ngày nhiều nhất; không có ngày → báo lỗi, khoá nút. Bản `www/` cho kết quả giống hệt.
 - iOS: `DataDate` đối chiếu 20 ô + 5 bảng với `parseDateCell`/`findDataDate` của web; đọc file Excel thật có ô ngày ở cột E; `importPeriod(dataDate:)` từ chối khi thiếu ngày; `swift test` 43/43.
+
+- Sửa lỗi: chữ `T` trong tên tháng (OCT) từng bị hiểu là dấu tách giờ ISO → nay chỉ cắt ở `T` nằm giữa hai chữ số. Đã thử file có `30-OCT-26` và `30/11/26` ở mọi dòng cột 5: vào đúng tháng 10 và 11, biến động +200. Golden 35 ô ngày khớp giữa web và iOS.
 
 ## Chưa thử
 - Phần SwiftUI chưa build Xcode (như mục 02).

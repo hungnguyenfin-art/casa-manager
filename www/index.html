@@ -272,16 +272,19 @@ const months=ps=>[...new Set(ps.map(p=>mkey(p.id)))].sort();
 const snapOf=(ps,m)=>{let r=null;for(const p of ps)if(mkey(p.id)===m)r=p;return r};
 const prevSnap=(ps,m)=>{let r=null;for(const p of ps)if(mkey(p.id)<m)r=p;return r};
 const dlabel=id=>String(id).length>7?`${id.slice(8,10)}/${id.slice(5,7)}/${id.slice(0,4)}`:"cả tháng";
-/* Ngày dữ liệu nằm ở cột thứ 5 (cột E) của file. Nhận: số ngày Excel, dd/mm/yyyy, yyyy-mm-dd, yyyymmdd. */
+/* Ngày dữ liệu nằm ở cột thứ 5 (cột E), lặp lại trên mọi dòng. Nhận: số ngày Excel, dd/mm/yyyy, dd/mm/yy, yyyy-mm-dd, yyyymmdd, dd-MON-yy(yy) (vd 30-NOV-26). */
 const DATE_COL=4;
+const MON3=["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
 const ymd=(y,m,d)=>{y=+y;m=+m;d=+d;if(!(y>=2000&&y<=2100&&m>=1&&m<=12&&d>=1))return null;const dim=new Date(Date.UTC(y,m,0)).getUTCDate();if(d>dim)return null;return y+"-"+String(m).padStart(2,"0")+"-"+String(d).padStart(2,"0")};
 const serialDate=n=>{const t=new Date(Date.UTC(1899,11,30)+Math.floor(n)*864e5);return ymd(t.getUTCFullYear(),t.getUTCMonth()+1,t.getUTCDate())};
 function parseDateCell(v){
  if(typeof v==="number"){if(!Number.isFinite(v))return null;if(Number.isInteger(v)&&v>=20000101&&v<=21001231)return ymd(Math.floor(v/1e4),Math.floor(v/100)%100,v%100);if(v>=20000&&v<80000)return serialDate(v);return null}
- const t=String(v??"").trim().split(/[ T]/)[0];if(!t)return null;let m;
+ const t=String(v??"").trim().split(/\s|(?<=\d)T(?=\d)/)[0];if(!t)return null;let m;
  if(m=t.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/))return ymd(m[1],m[2],m[3]);
  if(m=t.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/))return ymd(m[3],m[2],m[1]);
  if(m=t.match(/^(\d{4})(\d{2})(\d{2})$/))return ymd(m[1],m[2],m[3]);
+ if(m=t.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2})$/))return ymd(2000+ +m[3],m[2],m[1]);
+ if(m=t.match(/^(\d{1,2})[-/.]?([A-Za-z]{3})[-/.]?(\d{2}|\d{4})$/)){const mi=MON3.indexOf(m[2].toUpperCase());if(mi>=0)return ymd(m[3].length===2?2000+ +m[3]:m[3],mi+1,m[1])}
  if(/^\d{5}(\.\d+)?$/.test(t))return serialDate(+t);
  return null}
 /* Ngày xuất hiện nhiều nhất ở cột 5 (bằng nhau thì lấy ngày sau). */

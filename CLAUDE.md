@@ -19,7 +19,7 @@
 - Chỉ tính dòng có **GL = 421100000** (tài khoản thanh toán). CASA cuối kỳ = cột **Số tiền nguyên tệ**.
 - Nhận diện cán bộ bằng **MISCODE (AC1_SEGMT)**; tên (AC1_SEGMT_DESC) chỉ để đối chiếu, chỉ ghép theo tên khi thiếu MISCODE.
 - Số tài khoản = **TK KH có liên quan**; trùng CIF + số tài khoản thì không cộng.
-- **Mỗi file = một bản số liệu theo NGÀY DỮ LIỆU ở cột 5 (cột E) của file** (mã `YYYY-MM-DD`; nhận số ngày Excel, dd/mm/yyyy, yyyy-mm-dd, yyyymmdd; nhiều ngày thì lấy ngày xuất hiện nhiều nhất và cảnh báo; không có ngày thì chặn nhập). Các bản ngày khác trong tháng giữ nguyên; cùng ngày thì thay bản cũ (hỏi xác nhận). Dữ liệu cũ mã `YYYY-MM` = bản cả tháng.
+- **Mỗi file = một bản số liệu theo NGÀY DỮ LIỆU ở cột 5 (cột E) của file** (mã `YYYY-MM-DD`; ngày lặp lại trên mọi dòng; nhận số ngày Excel, dd/mm/yyyy, dd/mm/yy, yyyy-mm-dd, yyyymmdd, dd-MON-yy(yy); nhiều ngày thì lấy ngày xuất hiện nhiều nhất và cảnh báo; không có ngày thì chặn nhập). Các bản ngày khác trong tháng giữ nguyên; cùng ngày thì thay bản cũ (hỏi xác nhận). Dữ liệu cũ mã `YYYY-MM` = bản cả tháng.
 - Báo cáo theo **tháng**, dùng **bản mới nhất** trong tháng. Biến động = CK bản này − CK bản mới nhất của tháng trước gần nhất (kỳ cũ có CASA bình quân thì dùng bình quân).
 - Không thay đổi số liệu nguồn; hiển thị triệu đồng, 2 chữ số thập phân; Excel sheet “Cán bộ bán hàng”: top 10 KH số dư lớn nhất gộp 1 cột, tỷ đồng.
 - Không đưa dữ liệu khách hàng thật vào repo hay dữ liệu demo.
