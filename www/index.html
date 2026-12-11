@@ -294,6 +294,22 @@ function findDataDate(aoa){
  if(!cnt.size)return null;
  const list=[...cnt].sort((a,b)=>b[1]-a[1]||b[0].localeCompare(a[0]));
  return {id:list[0][0],n:list[0][1],cell:"E"+(first.get(list[0][0])+1),others:list.slice(1).map(x=>x[0]).sort()}}
+/* Ngày báo cáo được xác nhận bằng câu "Đến ngày …" ở bất kỳ ô nào, trang tính nào trong file. */
+const colName=j=>{let s="";j++;while(j>0){const r=(j-1)%26;s=String.fromCharCode(65+r)+s;j=Math.floor((j-1)/26)}return s};
+const foldVi=v=>String(v??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/gi,"d").toLowerCase();
+function dateInText(t){
+ t=t.replace(/^[\s:.,;=-]+/,"").replace(/^ngay\s+/,"");let m;
+ if(m=t.match(/^(\d{1,2})\s*thang\s*(\d{1,2})\s*(?:nam\s*)?(\d{4})/))return ymd(m[3],m[2],m[1]);
+ const tok=t.match(/^[0-9a-z./-]+/);return tok?parseDateCell(tok[0].replace(/(\d)t\d.*$/,"$1").replace(/[./-]+$/,"")):null}
+function findReportDate(sheets){
+ const hits=[];
+ sheets.forEach(({name,aoa},si)=>aoa.forEach((r,i)=>(r||[]).forEach((c,j)=>{
+  if(typeof c!=="string")return;const n=foldVi(c);const k=n.indexOf("den ngay");if(k<0)return;
+  let d=dateInText(n.slice(k+8));
+  if(!d)for(let jj=j+1;jj<r.length;jj++){const v=r[jj];if(v===""||v==null)continue;d=parseDateCell(v)||(typeof v==="string"?dateInText(foldVi(v)):null);break}
+  if(d)hits.push({id:d,cell:(si>0?name+"!":"")+colName(j)+(i+1),text:String(c).trim().slice(0,80)})})));
+ if(!hits.length)return null;
+ return {...hits[0],others:[...new Set(hits.map(h=>h.id))].filter(x=>x!==hits[0].id).sort()}}
 const todayID=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
 const nowStr=()=>new Date().toLocaleString("vi-VN");
 const isKKH=t=>{const n=norm(t);return n.includes("kkh")||n.includes("khongkyhan")};
@@ -447,7 +463,9 @@ function DataManager({emps,periods,onImport,onDelete,onDemo,onBackup,onRestore,t
  const fileRef=useRef(null),restRef=useRef(null);
  const aoa=useMemo(()=>wb&&sheet?XLSX.utils.sheet_to_json(wb.Sheets[sheet],{header:1,raw:true,defval:""}):[],[wb,sheet]);
  const hdr=aoa[hi]||[];
- const dd=useMemo(()=>findDataDate(aoa),[aoa]);const pid=dd?dd.id:"";
+ const rd=useMemo(()=>wb?findReportDate([{name:sheet,aoa},...wb.SheetNames.filter(n=>n!==sheet).map(n=>({name:n,aoa:XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:""})}))]):null,[wb,sheet,aoa]);
+ const c5=useMemo(()=>findDataDate(aoa),[aoa]);
+ const dd=rd?{...rd,src:"den"}:(c5?{...c5,src:"c5"}:null);const pid=dd?dd.id:"";
  const missing=FIELDS.filter(f=>reqOf(f)&&!(map[f.k]>=0));
  const noCodes=false;
  const dupCols=Object.values(map).filter(v=>v>=0).length!==new Set(Object.values(map).filter(v=>v>=0)).size;
@@ -456,7 +474,7 @@ function DataManager({emps,periods,onImport,onDelete,onDemo,onBackup,onRestore,t
  async function load(file){setErr("");if(!file)return;if(!/\.(xlsx|xls|csv|txt)$/i.test(file.name)){setErr("Chỉ hỗ trợ file .xlsx, .xls hoặc .csv");return}
   setBusy(true);try{const w=await readWorkbook(file);if(!w.SheetNames.length)throw new Error("File không có trang tính");setWb(w);setFname(file.name);pickSheet(w,w.SheetNames[0]);setStage(1)}catch(e){setErr("Không đọc được file: "+e.message)}finally{setBusy(false)}}
  function reset(){setStage(0);setWb(null);setFname("");setErr("");if(fileRef.current)fileRef.current.value=""}
- function commit(){if(!pid){setErr("Không tìm thấy ngày dữ liệu ở cột 5 (cột E) của file — không thể nhập.");return}if(!res.rows.length){setErr("Không có dòng hợp lệ nào thuộc loại KKH để nhập.");return}
+ function commit(){if(!pid){setErr("Không tìm thấy câu “Đến ngày …” (hay ngày ở cột 5) trong file — không thể nhập.");return}if(!res.rows.length){setErr("Không có dòng hợp lệ nào thuộc loại KKH để nhập.");return}
   const doIt=()=>{onImport({id:pid,unit,fileName:fname,importedAt:nowStr(),isDemo:false,hasAvg:false,excluded:res.stats.err+res.stats.dup,rows:res.rows});reset()};
   const ex=periods.find(p=>p.id===pid);const others=periods.filter(p=>mkey(p.id)===mkey(pid)&&p.id!==pid);
   ask({title:"Xác nhận nhập dữ liệu",ok:ex?"Thay bản ngày này":"Nhập dữ liệu",danger:!!ex,onOk:doIt,body:html`<p>Nhập <b>${res.rows.length}</b> dòng hợp lệ thành <b>bản số liệu ngày ${dlabel(pid)}</b> của ${plabel(pid)} (đơn vị nguồn: ${unit==="dong"?"đồng":"triệu đồng"}). Báo cáo ${plabel(pid)} sẽ dùng bản này.</p>
@@ -466,20 +484,23 @@ function DataManager({emps,periods,onImport,onDelete,onDemo,onBackup,onRestore,t
  const shown=res?res.status.filter(s=>filter==="all"||s.st===filter).slice(0,200):[];
  const stLbl={ok:"Hợp lệ",warn:"Cảnh báo",err:"Lỗi",dup:"Trùng",skip:"Bỏ qua"};
  return html`<div className="card"><header><h2>Nhập dữ liệu CASA</h2><div className="steps"><span className=${stage===0?"on":""}>1. Chọn kỳ & file</span><span className=${stage===1?"on":""}>2. Ghép cột</span><span className=${stage===2?"on":""}>3. Kiểm tra & xem trước</span></div></header>
- <div className="row" style=${{marginBottom:14}}><label>Ngày dữ liệu<span style=${{padding:"10px 0",fontWeight:400}}>${wb?(pid?html`<b>${dlabel(pid)}</b> · ${plabel(pid)} <span className="mute">(ô ${dd.cell}, cột 5 của file)</span>`:html`<span className="dn">Không thấy ngày ở cột 5</span>`):html`<span className="mute">lấy từ cột 5 của file</span>`}</span></label>
+ <div className="row" style=${{marginBottom:14}}><label>Ngày báo cáo<span style=${{padding:"10px 0",fontWeight:400}}>${wb?(pid?html`<b>${dlabel(pid)}</b> · ${plabel(pid)} <span className="mute">${dd.src==="den"?html`(câu “${dd.text}” ở ô ${dd.cell})`:`(ô ${dd.cell}, cột 5 của file)`}</span>`:html`<span className="dn">Không thấy câu “Đến ngày …”</span>`):html`<span className="mute">lấy từ câu “Đến ngày …” trong file</span>`}</span></label>
  <label>Đơn vị số tiền trong file nguồn<select value=${unit} onChange=${e=>setUnit(e.target.value)}><option value="dong">Đồng (VNĐ)</option><option value="trieu">Triệu đồng</option></select></label></div>
  <p className="msg ok" style=${{marginTop:0}}>Chỉ tính tài khoản thanh toán CASA: dòng có trường GL = <b>421100000</b>. CASA cuối kỳ lấy từ cột Số tiền nguyên tệ.</p>
  ${err&&html`<p className="msg err">${err}</p>`}
  ${stage===0&&html`<div className=${"drop"+(over?" over":"")} onDragOver=${e=>{e.preventDefault();setOver(true)}} onDragLeave=${()=>setOver(false)} onDrop=${e=>{e.preventDefault();setOver(false);load(e.dataTransfer.files[0])}}>
-  <b>Kéo thả file Excel/CSV vào đây</b><span className="mute">Cột bắt buộc: AC1_SEGMT (MISCODE cán bộ), Mã KH (CIF), GL, Số tiền nguyên tệ; ngày dữ liệu ở cột 5</span>
+  <b>Kéo thả file Excel/CSV vào đây</b><span className="mute">Cột bắt buộc: AC1_SEGMT (MISCODE cán bộ), Mã KH (CIF), GL, Số tiền nguyên tệ; ngày báo cáo theo câu “Đến ngày …” trong file</span>
   <button className="btn" disabled=${busy} onClick=${()=>fileRef.current.click()}>${busy?html`<span className="spin"></span> Đang đọc file…`:"Chọn file"}</button>
   <input ref=${fileRef} type="file" accept=".xlsx,.xls,.csv" hidden onChange=${e=>load(e.target.files[0])}/></div>`}
  ${stage===1&&html`<div style=${{display:"grid",gap:12}}><p className="mute" style=${{margin:0}}>File <b>${fname}</b>. Kiểm tra lại cột được tự nhận diện; cột bắt buộc có dấu *.</p>
   <div className="row">${wb.SheetNames.length>1&&html`<label>Trang tính<select value=${sheet} onChange=${e=>pickSheet(wb,e.target.value)}>${wb.SheetNames.map(s=>html`<option key=${s}>${s}</option>`)}</select></label>`}
   <label>Dòng tiêu đề<select value=${hi} onChange=${e=>{const h=+e.target.value;setHi(h);setMap(guessMap(aoa[h]||[]))}}>${aoa.slice(0,15).map((r,i)=>html`<option key=${i} value=${i}>Dòng ${i+1}: ${r.filter(Boolean).slice(0,3).join(" | ").slice(0,50)}</option>`)}</select></label></div>
   <div className="map">${FIELDS.map(f=>html`<label key=${f.k}><span>${f.l}${reqOf(f)?html`<span className="dn"> *</span>`:""}</span><select value=${map[f.k]??-1} onChange=${e=>setMap({...map,[f.k]:+e.target.value})}><option value="-1">— Không có —</option>${hdr.map((h,i)=>html`<option key=${i} value=${i}>${String(h)||"(cột "+(i+1)+")"}</option>`)}</select></label>`)}</div>
-  ${!dd&&html`<p className="msg err">Không tìm thấy ngày dữ liệu ở cột 5 (cột E). Ngày dữ liệu quyết định bản số liệu thuộc ngày/tháng nào nên không thể nhập file này.</p>`}
-  ${dd&&dd.others.length>0&&html`<p className="msg warn">Cột 5 có nhiều ngày khác nhau (${[dd.id,...dd.others].map(dlabel).join(", ")}). Dùng ngày xuất hiện nhiều nhất: <b>${dlabel(dd.id)}</b>.</p>`}
+  ${!dd&&html`<p className="msg err">Không tìm thấy câu “Đến ngày …” trong file và cột 5 cũng không có ngày. Ngày báo cáo quyết định bản số liệu thuộc ngày/tháng nào nên không thể nhập file này.</p>`}
+  ${dd&&dd.src==="c5"&&html`<p className="msg warn">Không thấy câu “Đến ngày …” trong file — tạm dùng ngày ở cột 5 (${dlabel(dd.id)}). Kiểm tra lại file trước khi nhập.</p>`}
+  ${dd&&dd.src==="den"&&dd.others.length>0&&html`<p className="msg warn">File có nhiều câu “Đến ngày” với ngày khác nhau (${[dd.id,...dd.others].map(dlabel).join(", ")}). Dùng câu đầu tiên: <b>${dlabel(dd.id)}</b> (ô ${dd.cell}).</p>`}
+  ${dd&&dd.src==="c5"&&dd.others.length>0&&html`<p className="msg warn">Cột 5 có nhiều ngày khác nhau (${[dd.id,...dd.others].map(dlabel).join(", ")}). Dùng ngày xuất hiện nhiều nhất: <b>${dlabel(dd.id)}</b>.</p>`}
+  ${dd&&dd.src==="den"&&c5&&c5.id!==dd.id&&html`<p className="msg warn">Cột 5 ghi ngày ${dlabel(c5.id)}, khác câu “Đến ngày” (${dlabel(dd.id)}). Dùng ngày trong câu “Đến ngày”.</p>`}
   ${dd&&dd.id>todayID()&&html`<p className="msg warn">Ngày dữ liệu ${dlabel(dd.id)} ở sau hôm nay — kiểm tra lại file.</p>`}
   ${missing.length>0&&html`<p className="msg err">Thiếu cột bắt buộc: ${missing.map(f=>f.l).join(", ")}. Không thể kiểm tra dữ liệu khi thiếu cột.</p>`}
   ${dupCols&&html`<p className="msg warn">Có hai trường đang ghép vào cùng một cột — hãy kiểm tra lại.</p>`}
@@ -493,14 +514,14 @@ function DataManager({emps,periods,onImport,onDelete,onDemo,onBackup,onRestore,t
   <div className="row"><button className="btn ghost" onClick=${()=>setStage(1)}>Quay lại ghép cột</button><button className="btn" onClick=${commit}>Nhập ${res.rows.length} dòng — bản ngày ${pid?dlabel(pid):"?"}</button></div></div>`}
  </div>
  <div className="card"><header><h2>Lịch sử nhập theo ngày</h2><span className="mute">${periods.length} bản · ${months(periods).length} tháng · lưu trên trình duyệt này</span></header>
- <p className="mute" style=${{margin:"-4px 0 12px",fontSize:13}}>Mỗi file là một bản theo <b>ngày dữ liệu</b> (cột 5 của file). Báo cáo của mỗi tháng dùng <b>bản mới nhất</b> trong tháng; biến động so với bản mới nhất của tháng trước.</p>
+ <p className="mute" style=${{margin:"-4px 0 12px",fontSize:13}}>Mỗi file là một bản theo <b>ngày báo cáo</b> (câu “Đến ngày …” trong file). Báo cáo của mỗi tháng dùng <b>bản mới nhất</b> trong tháng; biến động so với bản mới nhất của tháng trước.</p>
  ${periods.length?html`<div className="scroll"><table className="stack"><thead><tr><th>Ngày số liệu</th><th>Tháng</th><th>Nguồn</th><th className="num">Số dòng</th><th className="num">Loại bỏ</th><th>Đơn vị</th><th>Thời điểm nhập</th><th></th></tr></thead><tbody>
   ${[...months(periods)].reverse().map(m=>{const snaps=periods.filter(p=>mkey(p.id)===m).reverse();return snaps.map((p,i)=>html`<tr key=${p.id} style=${i===0?{}:{opacity:.75}}><td><b>${dlabel(p.id)}</b> ${i===0?html`<span className="chip up">Dùng cho báo cáo</span>`:""} ${p.isDemo&&html`<span className="chip demo">DEMO</span>`}</td><td>${plabel(p.id)}</td><td>${p.fileName}</td><td className="num">${p.rows.length}</td><td className="num">${p.excluded||0}</td><td>${p.unit==="dong"?"Đồng":"Triệu đồng"}</td><td>${p.importedAt}</td><td><button className="btn ghost" onClick=${()=>ask({title:"Xoá bản số liệu?",danger:true,ok:"Xoá bản này",onOk:()=>onDelete(p.id),body:html`<p>Xoá bản ${dlabel(p.id)} của ${plabel(p.id)} khỏi trình duyệt này. ${i===0&&snaps.length>1?`Báo cáo ${plabel(p.id)} sẽ chuyển sang dùng bản ${dlabel(snaps[1].id)}.`:""} Không thể hoàn tác — nên sao lưu trước.</p>`})}>Xoá</button></td></tr>`)})}</tbody></table></div>`:html`<p className="mute">Chưa có bản nào.</p>`}
  <div className="row" style=${{marginTop:14}}><button className="btn ghost" onClick=${onDemo}>Nạp dữ liệu DEMO (2 kỳ)</button><button className="btn ghost" onClick=${()=>sampleFile(emps).catch(e=>toast(e.message,1))}>Tải file mẫu DEMO (.xlsx)</button><button className="btn ghost" onClick=${onBackup}>Sao lưu (.json)</button><button className="btn ghost" onClick=${()=>restRef.current.click()}>Khôi phục từ sao lưu</button><input ref=${restRef} type="file" accept=".json" hidden onChange=${e=>{onRestore(e.target.files[0]);e.target.value=""}}/></div>
  <p className="mute" style=${{fontSize:13,marginBottom:0}}>Dữ liệu hiện lưu cục bộ trong trình duyệt (chưa gửi đi đâu). Khi kết nối Supabase (giai đoạn 6), dữ liệu sẽ lưu tập trung và phân quyền bằng RLS.</p></div>`}
-async function sampleFile(emps){const R=rng(7);const H=["AC1_SEGMT","AC1_SEGMT_DESC","CIF","Tên khách hàng","Ngày dữ liệu","TK KH có liên quan","GL","Số tiền nguyên tệ"];const rows=[H];let n=1;
+async function sampleFile(emps){const R=rng(7);const H=["AC1_SEGMT","AC1_SEGMT_DESC","CIF","Tên khách hàng","Ngày dữ liệu","TK KH có liên quan","GL","Số tiền nguyên tệ"];const rows=[["BÁO CÁO SỐ DƯ CASA — DỮ LIỆU DEMO"],["Đến ngày 30/11/2026"],H];let n=1;
  emps.forEach(e=>{for(let j=0;j<6;j++){const a=Math.round((5e6+R()*R()*3e9));rows.push([e.mis,e.name,"DEMO"+(9000+n),"KH DEMO MẪU "+n,"30/11/2026","DEMO-"+n,j===5?"421200000":"421100000",a]);n++}});
- rows.push(rows[2].slice());rows.push(["D00000000","Cán bộ không có trong danh mục","DEMO9999","KH DEMO LỖI","30/11/2026","DEMO-X","421100000","abc"]);
+ rows.push(rows[4].slice());rows.push(["D00000000","Cán bộ không có trong danh mục","DEMO9999","KH DEMO LỖI","30/11/2026","DEMO-X","421100000","abc"]);
  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),"DEMO CASA");
  await saveFile("TPBank_CASA_file_mau_DEMO.xlsx",new Uint8Array(XLSX.write(wb,{type:"array",bookType:"xlsx"})))}
 

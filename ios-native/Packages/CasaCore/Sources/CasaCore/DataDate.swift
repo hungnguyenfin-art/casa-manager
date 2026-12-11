@@ -53,7 +53,7 @@ public enum DataDate {
 
     static let months3 = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
 
-    static func parse(text raw: String) -> String? {
+    public static func parse(text raw: String) -> String? {
         // Bỏ phần giờ: cắt ở khoảng trắng đầu tiên, hoặc ở chữ T nằm giữa hai chữ số (ISO 2026-11-30T08:00).
         var t = String(TextNorm.trim(raw).prefix { !$0.isWhitespace })
         let chars = Array(t)
@@ -111,12 +111,118 @@ public enum DataDate {
         return ymd(c.year!, c.month!, c.day!)
     }
 
-    static func ymd(_ y: Int, _ m: Int, _ d: Int) -> String? {
+    public static func ymd(_ y: Int, _ m: Int, _ d: Int) -> String? {
         guard (2000...2100).contains(y), (1...12).contains(m), d >= 1 else { return nil }
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(identifier: "UTC")!
         let dim = cal.range(of: .day, in: .month, for: cal.date(from: DateComponents(year: y, month: m, day: 1))!)!.count
         guard d <= dim else { return nil }
         return PeriodID.make(year: y, month: m, day: d)
+    }
+}
+
+/// Ngày báo cáo được xác nhận bằng câu **"Đến ngày …"** – quét mọi ô chữ của mọi trang tính.
+/// Đối chiếu 1:1 với `findReportDate`/`dateInText`/`foldVi` của bản web.
+public enum ReportDate {
+    public struct Found: Equatable, Sendable {
+        /// "YYYY-MM-DD"
+        public let id: String
+        /// Ô chứa câu, ví dụ "A2" hoặc "Thông tin!A1" (trang thứ 2 trở đi có tên trang).
+        public let cell: String
+        /// Nội dung câu (tối đa 80 ký tự).
+        public let text: String
+        /// Các ngày khác trong những câu "Đến ngày" khác (tăng dần).
+        public let others: [String]
+    }
+
+    /// Bỏ dấu tiếng Việt, đ→d, chữ thường.
+    public static func fold(_ s: String) -> String {
+        let d = s.decomposedStringWithCanonicalMapping.unicodeScalars.filter { !(0x300...0x36F).contains($0.value) }
+        return String(String.UnicodeScalarView(d)).replacingOccurrences(of: "đ", with: "d")
+            .replacingOccurrences(of: "Đ", with: "d").lowercased()
+    }
+
+    /// "A", "B", …, "Z", "AA"…
+    public static func columnName(_ j: Int) -> String {
+        var s = "", n = j + 1
+        while n > 0 { let r = (n - 1) % 26; s = String(UnicodeScalar(65 + r)!) + s; n = (n - 1) / 26 }
+        return s
+    }
+
+    private static func isDigit(_ c: Character) -> Bool { c.isASCII && c.isNumber }
+
+    /// Đọc ngày ở đầu đoạn chữ đã `fold`: "30/11/2026", "30-nov-26", "30 thang 11 nam 2026".
+    static func dateInText(_ raw: String) -> String? {
+        var a = Array(raw)
+        while let f = a.first, f.isWhitespace || ":.,;=-".contains(f) { a.removeFirst() }
+        // Bỏ chữ "ngay " ở đầu: "Ngày 30 tháng 11 năm 2026"
+        if a.count > 4, String(a[0..<4]) == "ngay", a[4].isWhitespace {
+            a.removeFirst(4); while let f = a.first, f.isWhitespace { a.removeFirst() }
+        }
+        // dd thang mm (nam) yyyy
+        func digits(_ i: inout Int, _ lo: Int, _ hi: Int) -> Int? {
+            var k = i; while k < a.count, k - i < hi, isDigit(a[k]) { k += 1 }
+            guard k - i >= lo else { return nil }
+            let v = Int(String(a[i..<k])); i = k; return v
+        }
+        func spaces(_ i: inout Int) { while i < a.count, a[i].isWhitespace { i += 1 } }
+        func word(_ i: inout Int, _ w: String) -> Bool {
+            let wa = Array(w); guard i + wa.count <= a.count, Array(a[i..<(i + wa.count)]) == wa else { return false }
+            i += wa.count; return true
+        }
+        var i = 0
+        if let d = digits(&i, 1, 2) {
+            var p = i; spaces(&p)
+            if word(&p, "thang") {
+                spaces(&p)
+                if let m = digits(&p, 1, 2) {
+                    spaces(&p)
+                    var q = p; if word(&q, "nam") { spaces(&q); p = q }
+                    var y = p
+                    if let yy = digits(&y, 4, 4) { return DataDate.ymd(yy, m, d) }
+                }
+            }
+        }
+        // Token đầu tiên gồm [0-9a-z./-]
+        var k = 0
+        while k < a.count, isDigit(a[k]) || (a[k].isASCII && a[k].isLowercase) || "./-".contains(a[k]) { k += 1 }
+        guard k > 0 else { return nil }
+        var tok = Array(a[..<k])
+        // Bỏ phần giờ kiểu ISO đã viết thường: 2026-12-01t00
+        if let ti = tok.indices.first(where: { $0 > 0 && $0 + 1 < tok.count && tok[$0] == "t" && isDigit(tok[$0 - 1]) && isDigit(tok[$0 + 1]) }) {
+            tok = Array(tok[..<ti])
+        }
+        while let l = tok.last, "./-".contains(l) { tok.removeLast() }
+        return DataDate.parse(text: String(tok))
+    }
+
+    public static func find(in sheets: [Sheet]) -> Found? {
+        var hits: [(id: String, cell: String, text: String)] = []
+        for (si, sh) in sheets.enumerated() {
+            for (i, r) in sh.rows.enumerated() {
+                for (j, c) in r.enumerated() {
+                    guard case .text(let s) = c else { continue }
+                    let n = fold(s)
+                    guard let rg = n.range(of: "den ngay") else { continue }
+                    var d = dateInText(String(n[rg.upperBound...]))
+                    if d == nil {
+                        for v in r.dropFirst(j + 1) {
+                            if case .empty = v { continue }
+                            if case .text(let t) = v, t.isEmpty { continue }
+                            d = DataDate.parse(v)
+                            if d == nil, case .text(let t) = v { d = dateInText(fold(t)) }
+                            break
+                        }
+                    }
+                    if let d {
+                        hits.append((d, (si > 0 ? sh.name + "!" : "") + columnName(j) + "\(i + 1)",
+                                     String(s.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))))
+                    }
+                }
+            }
+        }
+        guard let h = hits.first else { return nil }
+        return Found(id: h.id, cell: h.cell, text: h.text,
+                     others: Array(Set(hits.map(\.id)).subtracting([h.id])).sorted())
     }
 }

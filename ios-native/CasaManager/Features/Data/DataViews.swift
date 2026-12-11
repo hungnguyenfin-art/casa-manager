@@ -236,7 +236,7 @@ struct ImportFlowView: View {
         } header: {
             Text("Bản số liệu")
         } footer: {
-            Text("Ngày dữ liệu lấy ở cột 5 (cột E) của file. Mỗi ngày dữ liệu một bản; báo cáo tháng dùng bản mới nhất trong tháng.")
+            Text("Ngày báo cáo lấy từ câu “Đến ngày …” trong file (không có thì dùng ngày ở cột 5). Mỗi ngày một bản số liệu; báo cáo tháng dùng bản mới nhất trong tháng.")
         }
         Section {
             Button {
@@ -249,7 +249,7 @@ struct ImportFlowView: View {
             }
             .disabled(model.isReading)
         } footer: {
-            Text("Cột bắt buộc: AC1_SEGMT (MISCODE), CIF, GL, Số tiền nguyên tệ; ngày dữ liệu ở cột 5. File .xls cũ hãy lưu lại thành .xlsx.")
+            Text("Cột bắt buộc: AC1_SEGMT (MISCODE), CIF, GL, Số tiền nguyên tệ; ngày báo cáo lấy từ câu “Đến ngày …” trong file (không có thì dùng cột 5). File .xls cũ hãy lưu lại thành .xlsx.")
         }
     }
 
@@ -258,18 +258,34 @@ struct ImportFlowView: View {
         Section {
             LabeledContent("File", value: model.fileName)
             if let d = model.dataDate {
-                LabeledContent("Ngày dữ liệu") {
-                    Text("\(PeriodID.dayLabel(d.id)) · ô \(d.cell)").fontWeight(.semibold)
+                LabeledContent("Ngày báo cáo") {
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(PeriodID.dayLabel(d.id)).fontWeight(.semibold)
+                        if d.source == .denNgay, let r = model.reportDate {
+                            Text("câu “\(r.text)” ở ô \(r.cell)").font(.caption).foregroundStyle(.secondary)
+                        } else if let c = model.column5Date {
+                            Text("ô \(c.cell), cột 5 của file").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                 }
                 LabeledContent("Thuộc tháng", value: PeriodID.label(d.id))
             } else {
-                MessageBox(text: "Không tìm thấy ngày dữ liệu ở cột 5 (cột E). Ngày dữ liệu quyết định bản số liệu thuộc ngày/tháng nào nên không thể nhập file này.", kind: .error)
+                MessageBox(text: "Không tìm thấy câu “Đến ngày …” trong file và cột 5 cũng không có ngày. Ngày báo cáo quyết định bản số liệu thuộc ngày/tháng nào nên không thể nhập file này.", kind: .error)
             }
-            if let d = model.dataDate, !d.others.isEmpty {
-                MessageBox(text: "Cột 5 có nhiều ngày khác nhau (\(([d.id] + d.others).map(PeriodID.dayLabel).joined(separator: ", "))). Dùng ngày xuất hiện nhiều nhất: \(PeriodID.dayLabel(d.id)).", kind: .warn)
+            if let d = model.dataDate, d.source == .column5 {
+                MessageBox(text: "Không thấy câu “Đến ngày …” trong file — tạm dùng ngày ở cột 5 (\(PeriodID.dayLabel(d.id))). Kiểm tra lại file trước khi nhập.", kind: .warn)
+            }
+            if let r = model.reportDate, !r.others.isEmpty {
+                MessageBox(text: "File có nhiều câu “Đến ngày” với ngày khác nhau (\(([r.id] + r.others).map(PeriodID.dayLabel).joined(separator: ", "))). Dùng câu đầu tiên: \(PeriodID.dayLabel(r.id)) (ô \(r.cell)).", kind: .warn)
+            }
+            if let r = model.reportDate, let c = model.column5Date, c.id != r.id {
+                MessageBox(text: "Cột 5 ghi ngày \(PeriodID.dayLabel(c.id)), khác câu “Đến ngày” (\(PeriodID.dayLabel(r.id))). Dùng ngày trong câu “Đến ngày”.", kind: .warn)
+            }
+            if model.reportDate == nil, let c = model.column5Date, !c.others.isEmpty {
+                MessageBox(text: "Cột 5 có nhiều ngày khác nhau (\(([c.id] + c.others).map(PeriodID.dayLabel).joined(separator: ", "))). Dùng ngày xuất hiện nhiều nhất: \(PeriodID.dayLabel(c.id)).", kind: .warn)
             }
             if model.dataDateInFuture {
-                MessageBox(text: "Ngày dữ liệu ở sau hôm nay — kiểm tra lại file.", kind: .warn)
+                MessageBox(text: "Ngày báo cáo ở sau hôm nay — kiểm tra lại file.", kind: .warn)
             }
             if existing != nil {
                 MessageBox(text: "Đã có bản số liệu ngày \(PeriodID.dayLabel(model.periodID)). Nhập tiếp sẽ thay bản đó (ứng dụng sẽ hỏi lại); các ngày khác giữ nguyên.", kind: .warn)

@@ -118,6 +118,25 @@ final class TextAndNumberTests: XCTestCase {
         }
     }
 
+    func testReportDateMatchesWeb() {
+        for case let pair as [Any] in Golden.json["findReportDate"] as! [Any] {
+            let sheets = (pair[0] as! [[String: Any]]).map { sh in
+                Sheet(name: sh["name"] as! String, rows: (sh["aoa"] as! [[Any]]).map { $0.map(Golden.cell) })
+            }
+            let got = ReportDate.find(in: sheets)
+            if let e = pair[1] as? [String: Any] {
+                XCTAssertEqual(got?.id, e["id"] as? String, "\(pair[0])")
+                XCTAssertEqual(got?.cell, e["cell"] as? String)
+                XCTAssertEqual(got?.text, e["text"] as? String)
+                XCTAssertEqual(got?.others, e["others"] as? [String])
+            } else {
+                XCTAssertNil(got, "\(pair[0])")
+            }
+        }
+        XCTAssertEqual(ReportDate.columnName(0), "A")
+        XCTAssertEqual(ReportDate.columnName(27), "AB")
+    }
+
     func testDataDateFromRealXLSXFile() throws {
         // File Excel thật có ô ngày (định dạng ngày của Excel) ở cột E.
         let rows = try SpreadsheetReader.read(data: Golden.fixture("date_col5.xlsx"), fileName: "date_col5.xlsx").sheets[0].rows
@@ -421,7 +440,11 @@ final class ExcelTests: XCTestCase {
         XCTAssertEqual(res.stats.dup, 1)
         XCTAssertEqual(res.stats.err, 1)
         XCTAssertEqual(res.rows.count, 50)
+        XCTAssertEqual(hi, 2, "tiêu đề nằm sau dòng tên báo cáo và câu Đến ngày")
         XCTAssertEqual(DataDate.find(in: rows)?.id, "2026-11-30", "file mẫu có ngày dữ liệu ở cột 5")
+        let rd = ReportDate.find(in: [Sheet(name: "DEMO CASA", rows: rows)])
+        XCTAssertEqual(rd?.id, "2026-11-30")
+        XCTAssertEqual(rd?.cell, "A2")
     }
 }
 

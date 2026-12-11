@@ -123,10 +123,11 @@ public enum DemoData {
         return [oct, nov]
     }
 
-    /// File Excel mẫu DEMO để thử luồng nhập (có sẵn dòng CKH, dòng trùng, dòng lỗi).
+    /// File Excel mẫu DEMO để thử luồng nhập (có câu "Đến ngày", dòng CKH, dòng trùng, dòng lỗi) – giống bản web.
     public static func sampleWorkbook(employees: [Employee]) throws -> Data {
         var r = DemoRandom(seed: 7)
-        var rows: [[XLSXCell]] = [["AC1_SEGMT", "AC1_SEGMT_DESC", "CIF", "Tên khách hàng", "Ngày dữ liệu", "TK KH có liên quan", "GL", "Số tiền nguyên tệ"].map { .text($0) }]
+        var rows: [[XLSXCell]] = [[.text("BÁO CÁO SỐ DƯ CASA — DỮ LIỆU DEMO")], [.text("Đến ngày 30/11/2026")],
+                                   ["AC1_SEGMT", "AC1_SEGMT_DESC", "CIF", "Tên khách hàng", "Ngày dữ liệu", "TK KH có liên quan", "GL", "Số tiền nguyên tệ"].map { .text($0) }]
         var n = 1
         for e in employees {
             for j in 0..<6 {
@@ -137,10 +138,10 @@ public enum DemoData {
                 n += 1
             }
         }
-        if rows.count > 2 { rows.append(rows[2]) }   // dòng trùng để thử (giống bản web)
+        if rows.count > 4 { rows.append(rows[4]) }   // dòng trùng để thử (giống bản web)
         rows.append([.text("D00000000"), .text("Cán bộ không có trong danh mục"), .text("DEMO9999"), .text("KH DEMO LỖI"), .text("30/11/2026"),
                      .text("DEMO-X"), .text(Validator.casaGL), .text("abc")])
-        return try XLSXWriter.write([XLSXSheet(name: "DEMO CASA", rows: rows, columnWidths: [12, 26, 12, 22, 14, 18, 12, 18], boldRows: [0])])
+        return try XLSXWriter.write([XLSXSheet(name: "DEMO CASA", rows: rows, columnWidths: [12, 26, 12, 22, 14, 18, 12, 18], boldRows: [0, 2])])
     }
 
     /// `Math.round` của JavaScript: nửa lên về phía +∞.

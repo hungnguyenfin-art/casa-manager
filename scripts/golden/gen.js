@@ -46,5 +46,25 @@ out.findDataDate=[
  [["A","B","C","D","E"],["x","x","x","x","T1"]],
  [["A","B","C"],["x","y"]],
 ].map(a=>[a,W.findDataDate(a)]);
+// Ngày báo cáo: câu "Đến ngày …" ở bất kỳ ô nào của mọi trang tính
+const rs=(...sh)=>sh.map((aoa,i)=>({name:i?"Trang"+(i+1):"CASA",aoa}));
+out.findReportDate=[
+ rs([["BÁO CÁO SỐ DƯ CASA"],["","","","","Đến ngày 30/11/2026"],["A","B"]]),
+ rs([["ĐẾN NGÀY: 30-NOV-26."]]),
+ rs([["Từ ngày 01/11/2026 đến ngày 30/11/2026"]]),
+ rs([["Đến ngày:","",46356]]),
+ rs([["Đến ngày","30/11/2026"]]),
+ rs([["Đến ngày","Báo cáo","30/11/2026"]]),
+ rs([["Số liệu đến ngày 30 tháng 11 năm 2026"]]),
+ rs([["Đến ngày 5 tháng 12 2026"]]),
+ rs([["Đến ngày","Ngày 30 tháng 11 năm 2026"]]),
+ rs([["den ngay 05/12/2026"]]),
+ rs([["Đến ngày 30/11/2026"],["Đến ngày 29/11/2026"],["x","Đến ngày 30/11/2026"]]),
+ rs([["Đến ngày hôm nay"]]),
+ rs([["Đến ngày 31/02/2026"]]),
+ rs([["Báo cáo"],["x"]]),
+ rs([["A"]],[["Đến ngày 10/12/2026"]]),
+ rs([[46356,"đến ngày 2026-12-01T00:00:00"]]),
+].map(a=>[a,W.findReportDate(a)]);
 require('fs').writeFileSync('golden.json',JSON.stringify(out,(k,v)=>typeof v==="number"&&!Number.isFinite(v)?"NaN":v,1));
 console.log(JSON.stringify(out.validate.stats),out.demo.map(x=>x.n),out.computeDemo.tot,out.computeNoAvg.tot);

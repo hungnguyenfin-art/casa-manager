@@ -19,10 +19,27 @@ final class ImportModel {
     var result: ValidationResult?
     var statusFilter: RowStatus?
 
-    /// Ngày dữ liệu đọc ở cột 5 (cột E) của file; `nil` nếu không tìm thấy.
-    var dataDate: DataDate.Found? { DataDate.find(in: rows) }
+    /// Ngày báo cáo được xác nhận bằng câu "Đến ngày …" – quét mọi ô của mọi trang tính
+    /// (trang đang chọn trước, giống bản web).
+    var reportDate: ReportDate.Found? {
+        guard let wb = workbook, wb.sheets.indices.contains(sheetIndex) else { return nil }
+        let ordered = [wb.sheets[sheetIndex]] + wb.sheets.enumerated().filter { $0.offset != sheetIndex }.map(\.element)
+        return ReportDate.find(in: ordered)
+    }
 
-    /// Mã bản số liệu = ngày dữ liệu (rỗng nếu file không có ngày).
+    /// Ngày ở cột 5 (cột E) – chỉ dùng khi không có câu "Đến ngày", hoặc để đối chiếu.
+    var column5Date: DataDate.Found? { DataDate.find(in: rows) }
+
+    enum DateSource { case denNgay, column5 }
+
+    /// Ngày được dùng và nguồn của nó.
+    var dataDate: (id: String, source: DateSource)? {
+        if let r = reportDate { return (r.id, .denNgay) }
+        if let c = column5Date { return (c.id, .column5) }
+        return nil
+    }
+
+    /// Mã bản số liệu = ngày báo cáo (rỗng nếu file không có ngày).
     var periodID: String { dataDate?.id ?? "" }
 
     var dataDateInFuture: Bool { (dataDate?.id ?? "") > Clock.todayID() }

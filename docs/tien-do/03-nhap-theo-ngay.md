@@ -1,7 +1,9 @@
 # 03 – Quản lý dữ liệu theo ngày nhập báo cáo
 
 **Yêu cầu (11/12/2026):** nhiều lần nhập trong tháng, giữ cả; áp dụng cả web và iOS.
-**Cập nhật (11/12/2026, 20:30):** ngày của bản số liệu lấy từ **cột 5 (cột E) của file Excel**, thay cho ngày tải lên.
+**Cập nhật (11/12/2026, 21:00):** ngày báo cáo được **xác nhận bằng câu "Đến ngày …"** ở bất kỳ ô nào của mọi trang tính (trang đang chọn quét trước). Không có câu này mới dùng ngày ở cột 5, kèm cảnh báo; không có cả hai thì chặn nhập. Golden 16 trường hợp khớp giữa web và iOS (cùng ô, ô kế bên, trang khác, "30 tháng 11 năm 2026", "Ngày 30 tháng 11…", nhiều câu khác ngày, ngày sai, giờ ISO). File mẫu DEMO (web và iOS) có dòng "Đến ngày 30/11/2026" phía trên tiêu đề. iOS: 44/44 test đạt.
+
+**Trước đó (11/12/2026, 20:30):** ngày của bản số liệu lấy từ **cột 5 (cột E) của file Excel**, thay cho ngày tải lên.
 
 ## Quy tắc
 - Mỗi file tạo **một bản** mã `YYYY-MM-DD` = **ngày dữ liệu ở cột 5 (cột E)**. Ngày lặp lại trên mọi dòng của cột 5. Nhận số ngày Excel (ô định dạng ngày), `dd/mm/yyyy`, `dd/mm/yy` (cả `-` `.`), `yyyy-mm-dd`, `yyyymmdd`, `dd-MON-yy(yy)` (vd `30-NOV-26`, `30NOV2026`), bỏ phần giờ. Quét cả cột, lấy ngày xuất hiện nhiều nhất (bằng nhau lấy ngày sau); có nhiều ngày thì cảnh báo; ngày sau hôm nay thì cảnh báo; **không có ngày thì chặn nhập**.
