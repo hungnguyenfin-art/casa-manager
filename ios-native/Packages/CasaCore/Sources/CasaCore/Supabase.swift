@@ -32,6 +32,11 @@ public struct AuthSession: Codable, Equatable, Sendable {
     public var userID: String
     public var email: String
 
+    public init(accessToken: String, refreshToken: String, expiresAt: Date, userID: String, email: String) {
+        self.accessToken = accessToken; self.refreshToken = refreshToken
+        self.expiresAt = expiresAt; self.userID = userID; self.email = email
+    }
+
     public var isExpired: Bool { expiresAt.timeIntervalSinceNow < 60 }
 }
 
@@ -96,16 +101,38 @@ public final class SupabaseClient: @unchecked Sendable {
         return s
     }
 
+    private let refreshLock = NSLock()
+    private var refreshTask: Task<Void, Error>?
+
+    /// Làm mới token khi sắp hết hạn. Nhiều yêu cầu cùng lúc dùng chung MỘT lần làm mới
+    /// (Supabase xoay vòng refresh token: gửi token cũ lần 2 sẽ bị từ chối và văng đăng nhập).
     public func refreshIfNeeded() async throws {
         guard let current = session else { throw CasaError.server("Phiên đăng nhập đã hết. Hãy đăng nhập lại.") }
         guard current.isExpired else { return }
+        let task: Task<Void, Error> = refreshLock.withLock {
+            if let t = refreshTask { return t }
+            let t = Task { [self] in
+                defer { refreshLock.withLock { refreshTask = nil } }
+                try await performRefresh(current)
+            }
+            refreshTask = t
+            return t
+        }
+        try await task.value
+    }
+
+    private struct RefreshRejected: Error {}
+
+    private func performRefresh(_ current: AuthSession) async throws {
         let body = try JSONSerialization.data(withJSONObject: ["refresh_token": current.refreshToken])
         do {
             setSession(try await tokenRequest(grant: "refresh_token", body: body))
-        } catch {
+        } catch is RefreshRejected {
+            // Máy chủ từ chối refresh token → phải đăng nhập lại.
             setSession(nil)
             throw CasaError.server("Phiên đăng nhập đã hết. Hãy đăng nhập lại.")
         }
+        // Lỗi mạng / máy chủ tạm lỗi: giữ phiên, báo lỗi để thử lại sau (không đăng xuất người dùng).
     }
 
     public func signOut() async {
@@ -133,7 +160,10 @@ public final class SupabaseClient: @unchecked Sendable {
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue(config.anonKey, forHTTPHeaderField: "apikey")
         let (data, resp) = try await transport.send(req)
-        guard (200..<300).contains(resp.statusCode) else { throw Self.error(from: data, status: resp.statusCode) }
+        guard (200..<300).contains(resp.statusCode) else {
+            if grant == "refresh_token", (400..<500).contains(resp.statusCode) { throw RefreshRejected() }
+            throw Self.error(from: data, status: resp.statusCode)
+        }
         struct TokenResponse: Decodable {
             let access_token: String
             let refresh_token: String

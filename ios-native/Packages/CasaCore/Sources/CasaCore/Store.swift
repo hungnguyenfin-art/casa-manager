@@ -45,8 +45,11 @@ public final class CasaStore {
     /// Phạm vi xem theo vai trò: STAFF chỉ thấy MISCODE của mình.
     public var viewScopeMis: String? { role == .staff ? (myMis ?? "__none__") : nil }
 
+    /// Cán bộ đã ngừng hoạt động (chỉ dùng để hiện họ tên ở kỳ cũ).
+    public private(set) var formerEmployees: [Employee] = []
+
     public func name(_ mis: String) -> String {
-        employees.first { $0.mis == mis }?.name ?? mis
+        employees.first { $0.mis == mis }?.name ?? formerEmployees.first { $0.mis == mis }?.name ?? mis
     }
 
     public func period(_ id: String) -> Period? { periods.first { $0.id == id } }
@@ -83,7 +86,7 @@ public final class CasaStore {
         let month = PeriodID.month(of: periodID ?? currentPeriodID)
         guard let p = latest(inMonth: month), p.hasAvg == false,
               let prev = previous(ofMonth: month),
-              let p2 = PeriodID.before(prev.id, of: periods) else { return nil }
+              let p2 = PeriodID.before(prev, of: periods) else { return nil }
         let scope: String? = role == .staff ? viewScopeMis : mis
         let r = Calculator.compute(p2, mis: scope, previous: nil)
         return EarlierSnapshot(periodID: p2.id, label: PeriodID.casaLabel(p2.id), total: r.totals.end,
@@ -103,6 +106,7 @@ public final class CasaStore {
         defer { isLoading = false }
         let snap = try await repo.loadAll()
         employees = snap.employees
+        formerEmployees = snap.formerEmployees
         periods = snap.periods.sorted { $0.id < $1.id }
         audit = snap.audit
         cache = [:]
@@ -121,7 +125,7 @@ public final class CasaStore {
     public func importPeriod(dataDate id: String, unit: SourceUnit, fileName: String, result: ValidationResult) async throws -> Period {
         try require(role.canManageData, "nhập dữ liệu")
         guard id.count == 10, PeriodID.isValid(id) else {
-            throw CasaError.server("Không tìm thấy ngày dữ liệu ở cột 5 (cột E) của file — không thể nhập.")
+            throw CasaError.server("Không xác định được ngày báo cáo (câu “Đến ngày …” hoặc cột 5 của file) — không thể nhập.")
         }
         guard !result.rows.isEmpty else { throw CasaError.noValidRows }
         let p = Period(id: id, unit: unit, fileName: fileName, importedAt: Clock.nowString(), isDemo: false,
@@ -146,6 +150,8 @@ public final class CasaStore {
     @discardableResult
     public func loadDemo() async throws -> [Period] {
         try require(role.canManageData, "nạp dữ liệu DEMO")
+        // Không bao giờ đẩy dữ liệu giả lập lên Supabase thật.
+        guard isDemoMode else { throw CasaError.server("Đang kết nối Supabase thật — không nạp dữ liệu DEMO.") }
         let real = Set(periods.filter { !$0.isDemo }.map { PeriodID.month(of: $0.id) })
         let demo = DemoData.periods(employees: employees.isEmpty ? DefaultEmployees.all : employees)
             .filter { !real.contains(PeriodID.month(of: $0.id)) }

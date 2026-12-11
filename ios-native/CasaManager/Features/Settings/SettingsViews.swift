@@ -84,6 +84,7 @@ struct SettingsView: View {
                 Task {
                     lock.reset()
                     await session.signOut()
+                    SharedFile.cleanup()
                 }
             }
         }
@@ -284,6 +285,7 @@ struct AccountDeletionView: View {
                 Task {
                     lock.reset()
                     await session.signOut()
+                    SharedFile.cleanup()
                 }
             }
         } message: {

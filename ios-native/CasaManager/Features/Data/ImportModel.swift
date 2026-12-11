@@ -24,11 +24,11 @@ final class ImportModel {
     var reportDate: ReportDate.Found? {
         guard let wb = workbook, wb.sheets.indices.contains(sheetIndex) else { return nil }
         let ordered = [wb.sheets[sheetIndex]] + wb.sheets.enumerated().filter { $0.offset != sheetIndex }.map(\.element)
-        return ReportDate.find(in: ordered)
+        return ReportDate.find(in: ordered, headerRow: headerIndex, date1904: wb.date1904)
     }
 
     /// Ngày ở cột 5 (cột E) – chỉ dùng khi không có câu "Đến ngày", hoặc để đối chiếu.
-    var column5Date: DataDate.Found? { DataDate.find(in: rows) }
+    var column5Date: DataDate.Found? { DataDate.find(in: rows, date1904: workbook?.date1904 ?? false) }
 
     enum DateSource { case denNgay, column5 }
 

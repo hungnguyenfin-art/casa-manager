@@ -49,19 +49,22 @@ public enum Fmt {
     /// Giá trị tiền (triệu đồng), 2 chữ số thập phân.
     public static func money(_ v: Double) -> String {
         guard v.isFinite else { return dash }
-        return grouped(String(format: "%.2f", v))
+        return grouped(String(format: "%.2f", zero2(v)))
     }
+
+    /// Giá trị làm tròn về 0,00 thì coi là 0 (không hiện "-0,00").
+    static func zero2(_ v: Double) -> Double { abs(v) < 0.005 ? 0 : v }
 
     /// Có dấu + khi dương: "+1.234,00".
     public static func signed(_ v: Double) -> String {
         guard v.isFinite else { return dash }
-        return (v > 0 ? "+" : "") + money(v)
+        return (zero2(v) > 0 ? "+" : "") + money(v)
     }
 
     /// Phần trăm có dấu: 0.0151 → "+1,52%".
     public static func percent(_ v: Double) -> String {
         guard v.isFinite else { return dash }
-        return (v > 0 ? "+" : "") + money(v * 100) + "%"
+        return (zero2(v * 100) > 0 ? "+" : "") + money(v * 100) + "%"
     }
 
     /// Số nguyên có dấu chấm hàng nghìn: 1234 → "1.234".
@@ -151,10 +154,15 @@ public enum PeriodID {
         periods.last { $0.id < id }
     }
 
+    /// Bản đứng ngay trước bản `p`, chỉ cùng loại DEMO/thật – không bao giờ so số liệu thật với bản DEMO.
+    public static func before(_ p: Period, of periods: [Period]) -> Period? {
+        periods.last { $0.id < p.id && $0.isDemo == p.isDemo }
+    }
+
     /// Mốc "kỳ trước" của báo cáo tháng `m`: file tải lên ngay trước bản đang dùng (có thể cùng tháng).
     /// Giống `prevSnap` của web.
     public static func base(forMonth m: String, of periods: [Period]) -> Period? {
-        if let c = latest(inMonth: m, of: periods) { return before(c.id, of: periods) }
+        if let c = latest(inMonth: m, of: periods) { return before(c, of: periods) }
         return latest(before: m, of: periods)
     }
 
@@ -187,7 +195,8 @@ public enum PeriodID {
         guard p.count == 2 || p.count == 3, p[0].count == 4, p[1].count == 2,
               let y = Int(p[0]), let m = Int(p[1]), y >= 2000, y <= 2100, (1...12).contains(m) else { return false }
         if p.count == 3 {
-            guard p[2].count == 2, let d = Int(p[2]), (1...31).contains(d) else { return false }
+            // Ngày phải có thật (31/02 bị từ chối) – cùng quy tắc với Supabase `is_valid_period_id`.
+            guard p[2].count == 2, let d = Int(p[2]), DataDate.ymd(y, m, d) == id else { return false }
         }
         return true
     }

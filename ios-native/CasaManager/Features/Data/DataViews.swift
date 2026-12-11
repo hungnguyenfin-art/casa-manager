@@ -69,7 +69,9 @@ struct DataView: View {
             }
 
             Section("Công cụ") {
-                Button { confirmDemo = true } label: { Label("Nạp dữ liệu DEMO (2 kỳ)", systemImage: "wand.and.stars") }
+                if store.isDemoMode {
+                    Button { confirmDemo = true } label: { Label("Nạp dữ liệu DEMO (2 kỳ)", systemImage: "wand.and.stars") }
+                }
                 Button { shareSample() } label: { Label("Tải file mẫu DEMO (.xlsx)", systemImage: "doc.badge.arrow.up") }
                 Button { Task { await backup() } } label: { Label("Sao lưu (.json)", systemImage: "externaldrive.badge.checkmark") }
                 Button { showRestorePicker = true } label: { Label("Khôi phục từ sao lưu", systemImage: "arrow.counterclockwise") }

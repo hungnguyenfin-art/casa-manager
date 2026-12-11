@@ -52,11 +52,11 @@ select:focus-visible,input:focus-visible,button:focus-visible,a:focus-visible{ou
 <style>
 .hero{background:var(--p);color:#fff;border-radius:20px;padding:22px;display:grid;gap:16px}
 .hero h1{font-size:clamp(24px,3.4vw,36px);font-weight:800}.hero p{margin:0;opacity:.85}
-.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
 .kpi{background:#ffffff14;border:1px solid #ffffff2a;border-radius:14px;padding:14px}
 .kpi .l{font-size:13px;opacity:.85}.kpi .v{font-size:clamp(18px,1.9vw,26px);font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kpi .s{font-size:12px;opacity:.8}
 .kpi .v.up{color:#86EFAC}.kpi .v.dn{color:#FCA5A5}
-@media(max-width:1100px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:600px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .bars{display:grid;gap:10px}
 .brow{display:grid;grid-template-columns:150px minmax(0,1fr);gap:10px;align-items:center}
 .brow .n{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -85,7 +85,7 @@ th.num{text-align:right}.sortbtn{background:none;border:0;padding:4px 6px;margin
 .pergrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,440px),1fr));gap:14px}.perc{border:1px solid var(--line);border-radius:14px;padding:14px}.perc table{font-size:13px}.perc td,.perc th{padding:6px}
 .mini{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
 pre{background:light-dark(#1E1529,#0B080F);color:#EDE6F7;padding:14px;border-radius:12px;font-size:12.5px;max-height:420px;overflow:auto}
-@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:8em;margin-inline-start:-8.5em;color:var(--mute);font-size:12px}.stack td:empty{display:none}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;text-align:start;overflow-wrap:anywhere}.stack td.num{text-align:end}.stack td::before{content:attr(data-l);float:inline-start;width:42%;max-width:11em;padding-inline-end:10px;box-sizing:border-box;text-align:start;color:var(--mute);font-size:12px;line-height:1.35}.stack td:empty{display:none}}
 </style>
 <style>
 /* Vùng in (PDF/poster): màu cố định để xuất ảnh ổn định */
@@ -98,9 +98,11 @@ pre{background:light-dark(#1E1529,#0B080F);color:#EDE6F7;padding:14px;border-rad
 .paper .wm{background:#F2A900;color:#2a1a00;font-weight:700;text-align:center;padding:6px;font-size:12px}
 .poster{aspect-ratio:3/4;display:flex;flex-direction:column}.poster .ph{padding:30px}.poster .ph h2{font-size:34px}.poster .big{font-size:44px;font-weight:800;color:#5B2D90;padding:10px 30px 0}
 .poster .rank{display:grid;gap:7px;padding:8px 30px}.poster .rank div{display:grid;grid-template-columns:28px 1fr auto;gap:8px;align-items:center;font-size:13px}.poster .rank em{font-style:normal;background:#5B2D90;color:#fff;border-radius:50%;width:24px;height:24px;display:grid;place-items:center;font-size:12px;font-weight:700}
-@media(max-width:600px){.paper .pk{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:600px){.paper:not(.exp) .pk{grid-template-columns:repeat(2,1fr)}.pv{overflow-x:auto!important}.pv .paper{min-width:600px}}
 </style>
-<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<script>/* Nhãn cột cho bảng dạng thẻ trên điện thoại: tính lại khi cột thêm/bớt, bỏ ký hiệu nút sắp xếp */
+(()=>{let q=0;const run=()=>{q=0;for(const c of document.querySelectorAll('.stack td')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;const h=c.closest('table').rows[0].cells[i];const l=h?(h.dataset.label||h.textContent).replace(/[⇅▲▼↑↓]/g,'').replace(/\s+/g,' ').trim():'';if(c.dataset.l!==l)c.dataset.l=l}};
+new MutationObserver(()=>{if(!q)q=requestAnimationFrame(run)}).observe(document,{childList:true,subtree:true,characterData:true})})()</script>
 <div id="root"><div class="boot">Đang tải TPBANK CASA MANAGER…</div></div>
 
 <script type="text/plain" id="sql">
@@ -234,6 +236,232 @@ insert into public.employees (miscode, full_name) values
 
 -- Sau khi tạo tài khoản ADMIN đầu tiên trong Authentication, chạy (thay UUID):
 -- insert into public.user_roles (user_id, role) values ('<UUID-ADMIN>', 'ADMIN');
+
+-- ===================== migrations/002_ios_native.sql =====================
+-- CASA Manager – bổ sung cho app iOS native (chạy SAU supabase/schema.sql).
+-- Nội dung:
+--   • Kỳ nhập theo file mới không có CASA bình quân (biến động so với kỳ trước)
+--   • Giữ nguyên số liệu nguồn (không làm tròn 2 chữ số)
+--   • Hàm import_period: ghi cả một kỳ trong MỘT giao dịch, chỉ ADMIN
+--   • Ngừng hoạt động cán bộ thay vì xoá (không mất dữ liệu đã nhập)
+--   • Bảng yêu cầu xoá tài khoản (App Store mục 5.1.1(v))
+
+-- 1. Kỳ báo cáo
+alter table public.reporting_periods
+  add column if not exists has_avg boolean not null default true,
+  add column if not exists excluded_rows integer not null default 0;
+
+-- 2. Dòng CASA: bình quân không bắt buộc, giữ đủ số lẻ của file nguồn
+drop view if exists public.customer_movements;   -- view phụ thuộc cột, phải xoá trước khi đổi kiểu
+alter table public.casa_records alter column casa_avg drop not null;
+alter table public.casa_records alter column casa_avg type numeric;
+alter table public.casa_records alter column casa_end type numeric;
+create view public.customer_movements with (security_invoker = true) as
+select period_id, miscode, cif,
+       max(customer_name) as customer_name,
+       sum(casa_avg) as casa_avg,
+       sum(casa_end) as casa_end
+from public.casa_records
+group by period_id, miscode, cif;
+
+-- 3. Nhập cả một kỳ trong một giao dịch (lỗi giữa chừng thì không ghi gì)
+create or replace function public.import_period(p jsonb)
+returns void
+language plpgsql
+security invoker
+set search_path = public
+as $$
+begin
+  if public.my_role() is distinct from 'ADMIN' then
+    raise exception 'Chỉ ADMIN được nhập dữ liệu' using errcode = '42501';
+  end if;
+  if (p->>'id') !~ '^[0-9]{4}-[0-9]{2}$' then
+    raise exception 'Mã kỳ không hợp lệ: %', p->>'id';
+  end if;
+
+  delete from public.reporting_periods where id = p->>'id';
+
+  insert into public.reporting_periods (id, source_file, source_unit, is_demo, has_avg, excluded_rows)
+  values (p->>'id', p->>'file', p->>'unit', coalesce((p->>'is_demo')::boolean, false),
+          coalesce((p->>'has_avg')::boolean, false), coalesce((p->>'excluded')::int, 0));
+
+  insert into public.casa_records
+    (period_id, miscode, cif, customer_name, account_no, product_type, gl_code, casa_avg, casa_end)
+  select p->>'id', r->>'mis', r->>'cif', nullif(r->>'cname', ''), nullif(r->>'acct', ''),
+         nullif(r->>'type', ''), nullif(r->>'gl', ''), (r->>'avg')::numeric, (r->>'end')::numeric
+  from jsonb_array_elements(p->'rows') as r;
+
+end;
+$$;
+
+revoke all on function public.import_period(jsonb) from public, anon;
+grant execute on function public.import_period(jsonb) to authenticated;
+
+-- 4. Cán bộ: chỉ ngừng hoạt động, không xoá (giữ khoá ngoại của dữ liệu cũ)
+drop policy if exists emp_admin on public.employees;
+create policy emp_admin_insert on public.employees for insert to authenticated
+  with check (public.my_role() = 'ADMIN');
+create policy emp_admin_update on public.employees for update to authenticated
+  using (public.my_role() = 'ADMIN') with check (public.my_role() = 'ADMIN');
+
+-- 5. Yêu cầu xoá tài khoản
+create table if not exists public.account_deletion_requests (
+  id           bigint generated always as identity primary key,
+  user_id      uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  email        text,
+  reason       text,
+  requested_at timestamptz not null default now(),
+  handled_at   timestamptz
+);
+alter table public.account_deletion_requests enable row level security;
+create policy del_req_insert on public.account_deletion_requests for insert to authenticated
+  with check (user_id = auth.uid());
+create policy del_req_admin on public.account_deletion_requests for select to authenticated
+  using (public.my_role() = 'ADMIN' or user_id = auth.uid());
+
+-- 6. Chỉ mục phục vụ đọc theo trang
+create index if not exists casa_records_period_id_idx on public.casa_records (period_id, id);
+
+-- ===================== migrations/003_revoke_anon_helpers.sql =====================
+-- CASA Manager – khoá hàm phân quyền với người chưa đăng nhập (theo cảnh báo Supabase Security Advisor 0028).
+-- my_role()/my_miscode() vẫn cấp cho `authenticated` vì các chính sách RLS gọi tới;
+-- hai hàm chỉ trả về vai trò/MISCODE của CHÍNH người gọi nên không lộ dữ liệu người khác.
+revoke execute on function public.my_role()    from public, anon;
+revoke execute on function public.my_miscode() from public, anon;
+grant  execute on function public.my_role()    to authenticated;
+grant  execute on function public.my_miscode() to authenticated;
+
+-- ===================== migrations/004_table_grants.sql =====================
+-- CASA Manager – cấp quyền bảng tường minh.
+-- Project Supabase mới không tự cấp SELECT/INSERT… cho anon/authenticated nữa.
+-- Quyền bảng chỉ là lớp ngoài: từng dòng vẫn do Row Level Security quyết định.
+
+-- Người chưa đăng nhập: không có quyền gì.
+revoke all on all tables in schema public from anon;
+revoke all on all sequences in schema public from anon;
+
+-- TRUNCATE bỏ qua RLS nên thu hồi; REFERENCES/TRIGGER không cần.
+revoke truncate, references, trigger on all tables in schema public from authenticated;
+
+-- Đọc: RLS lọc theo vai trò (STAFF chỉ thấy MISCODE của mình).
+grant select on public.employees, public.user_roles, public.reporting_periods, public.casa_records,
+                public.customer_movements, public.audit_logs, public.kkh_gl_codes,
+                public.account_deletion_requests to authenticated;
+
+-- Ghi: RLS chỉ cho ADMIN (riêng nhật ký và yêu cầu xoá tài khoản: chính người dùng).
+grant insert, update        on public.employees                 to authenticated;  -- không DELETE: chỉ ngừng hoạt động
+grant insert, update, delete on public.user_roles               to authenticated;
+grant insert, delete        on public.reporting_periods         to authenticated;
+grant insert, delete        on public.casa_records              to authenticated;
+grant insert, update, delete on public.kkh_gl_codes             to authenticated;
+grant insert                on public.audit_logs                to authenticated;
+grant insert                on public.account_deletion_requests to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+
+-- ===================== migrations/005_daily_snapshots.sql =====================
+-- CASA Manager – mỗi lần tải file lên là một bản số liệu theo ngày tải lên.
+-- Mã bản: "YYYY-MM-DD" (dữ liệu cũ "YYYY-MM" vẫn hợp lệ). Báo cáo tháng do app chọn bản mới nhất trong tháng.
+alter table public.reporting_periods drop constraint if exists reporting_periods_id_check;
+alter table public.reporting_periods
+  add constraint reporting_periods_id_check check (id ~ '^[0-9]{4}-[0-9]{2}(-[0-9]{2})?$');
+
+create or replace function public.import_period(p jsonb)
+returns void
+language plpgsql
+security invoker
+set search_path = public
+as $$
+begin
+  if public.my_role() is distinct from 'ADMIN' then
+    raise exception 'Chỉ ADMIN được nhập dữ liệu' using errcode = '42501';
+  end if;
+  if (p->>'id') !~ '^[0-9]{4}-[0-9]{2}(-[0-9]{2})?$' then
+    raise exception 'Mã bản số liệu không hợp lệ: %', p->>'id';
+  end if;
+
+  -- Chỉ thay đúng bản cùng ngày; các bản ngày khác trong tháng giữ nguyên.
+  delete from public.reporting_periods where id = p->>'id';
+
+  insert into public.reporting_periods (id, source_file, source_unit, is_demo, has_avg, excluded_rows)
+  values (p->>'id', p->>'file', p->>'unit', coalesce((p->>'is_demo')::boolean, false),
+          coalesce((p->>'has_avg')::boolean, false), coalesce((p->>'excluded')::int, 0));
+
+  insert into public.casa_records
+    (period_id, miscode, cif, customer_name, account_no, product_type, gl_code, casa_avg, casa_end)
+  select p->>'id', r->>'mis', r->>'cif', nullif(r->>'cname', ''), nullif(r->>'acct', ''),
+         nullif(r->>'type', ''), nullif(r->>'gl', ''), (r->>'avg')::numeric, (r->>'end')::numeric
+  from jsonb_array_elements(p->'rows') as r;
+end;
+$$;
+revoke all on function public.import_period(jsonb) from public, anon;
+grant execute on function public.import_period(jsonb) to authenticated;
+
+-- ===================== migrations/006_fix_unique_and_dates.sql =====================
+-- CASA Manager – sửa 2 lỗi lệch giữa app và cơ sở dữ liệu (xem docs/danh-gia-va-nang-cap.md mục 2.6 và 3.5).
+--
+-- 1. Khoá chống trùng: app chỉ coi "trùng CIF + số tài khoản" là trùng (không cộng). Dòng THIẾU số tài khoản
+--    được app giữ lại (trừ khi giống hệt), nhưng index cũ coalesce(account_no,'') làm 2 dòng cùng CIF + cán bộ
+--    mà thiếu STK bị Postgres từ chối (23505) và cả lần nhập bị huỷ. Chỉ ràng buộc khi có số tài khoản.
+drop index if exists public.casa_records_uq;
+create unique index casa_records_uq on public.casa_records (period_id, cif, account_no, miscode)
+  where account_no is not null;
+
+-- 2. Mã bản số liệu phải là ngày có thật ("2026-02-31", "2026-99-99" bị từ chối).
+create or replace function public.is_valid_period_id(id text)
+returns boolean
+language plpgsql
+immutable
+set search_path = public
+as $$
+begin
+  if id ~ '^[0-9]{4}-(0[1-9]|1[0-2])$' then
+    return true;
+  end if;
+  if id !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then
+    return false;
+  end if;
+  return to_char(id::date, 'YYYY-MM-DD') = id;
+exception when others then
+  return false;
+end;
+$$;
+revoke all on function public.is_valid_period_id(text) from public, anon;
+grant execute on function public.is_valid_period_id(text) to authenticated;
+
+alter table public.reporting_periods drop constraint if exists reporting_periods_id_check;
+alter table public.reporting_periods
+  add constraint reporting_periods_id_check check (public.is_valid_period_id(id));
+
+create or replace function public.import_period(p jsonb)
+returns void
+language plpgsql
+security invoker
+set search_path = public
+as $$
+begin
+  if public.my_role() is distinct from 'ADMIN' then
+    raise exception 'Chỉ ADMIN được nhập dữ liệu' using errcode = '42501';
+  end if;
+  if not public.is_valid_period_id(p->>'id') then
+    raise exception 'Mã bản số liệu không hợp lệ: %', p->>'id';
+  end if;
+
+  -- Chỉ thay đúng bản cùng ngày; các bản ngày khác trong tháng giữ nguyên.
+  delete from public.reporting_periods where id = p->>'id';
+
+  insert into public.reporting_periods (id, source_file, source_unit, is_demo, has_avg, excluded_rows)
+  values (p->>'id', p->>'file', p->>'unit', coalesce((p->>'is_demo')::boolean, false),
+          coalesce((p->>'has_avg')::boolean, false), coalesce((p->>'excluded')::int, 0));
+
+  insert into public.casa_records
+    (period_id, miscode, cif, customer_name, account_no, product_type, gl_code, casa_avg, casa_end)
+  select p->>'id', r->>'mis', r->>'cif', nullif(r->>'cname', ''), nullif(r->>'acct', ''),
+         nullif(r->>'type', ''), nullif(r->>'gl', ''), (r->>'avg')::numeric, (r->>'end')::numeric
+  from jsonb_array_elements(p->'rows') as r;
+end;
+$$;
+revoke all on function public.import_period(jsonb) from public, anon;
+grant execute on function public.import_period(jsonb) to authenticated;
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
@@ -251,28 +479,32 @@ const EMP0=[["D19961009","Nguyễn Thị Chinh"],["D96951198","Nguyễn Thị Th
 const VIEWS=[["tong-quan","Tổng quan CASA",["ADMIN","MANAGER","STAFF"]],["du-lieu","Quản lý dữ liệu",["ADMIN"]],["chuyen-vien","Báo cáo chuyên viên",["ADMIN","MANAGER","STAFF"]],["bien-dong","Top biến động",["ADMIN","MANAGER","STAFF"]],["xuat-bao-cao","Xuất báo cáo",["ADMIN","MANAGER"]],["cai-dat","Nhân viên & Supabase",["ADMIN"]]];
 const norm=s=>String(s??"").normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/đ/gi,"d").toLowerCase().replace(/[^a-z0-9]/g,"");
 const nf=new Intl.NumberFormat("vi-VN",{minimumFractionDigits:2,maximumFractionDigits:2});
-const fm=v=>Number.isFinite(v)?nf.format(v):"—";
-const fs=v=>Number.isFinite(v)?(v>0?"+":"")+nf.format(v):"—";
-const fp=v=>Number.isFinite(v)?(v>0?"+":"")+nf.format(v*100)+"%":"—";
+// Giá trị làm tròn về 0,00 thì hiện là 0 (không hiện "-0,00" màu đỏ)
+const z2=v=>Math.abs(v)<0.005?0:v;
+const fm=v=>Number.isFinite(v)?nf.format(z2(v)):"—";
+const fs=v=>Number.isFinite(v)?(z2(v)>0?"+":"")+nf.format(z2(v)):"—";
+const fp=v=>Number.isFinite(v)?(z2(v*100)>0?"+":"")+nf.format(z2(v*100))+"%":"—";
 const cls=v=>v>0?"up":v<0?"dn":"";
 const plabel=id=>{const [y,m]=String(id).split("-");return `Tháng ${m}/${y}`};
 const short=n=>{const p=String(n).split(" ");return p.length>2?p.slice(-2).join(" "):n};
 let BL="CASA bình quân",BS="BQ";const setLbl=c=>{if(c){BL=c.bl;BS=c.bs}};
-const prevOf=(ps,id)=>{let r=null;for(const p of ps)if(p.id<id)r=p;return r};
+// demo (tuỳ chọn): chỉ lấy bản cùng loại DEMO/thật – không bao giờ so số liệu thật với bản DEMO
+const prevOf=(ps,id,demo)=>{let r=null;for(const p of ps)if(p.id<id&&(demo===undefined||!!p.isDemo===!!demo))r=p;return r};
 /* Bản số liệu theo ngày tải lên: mã "YYYY-MM-DD" (dữ liệu cũ "YYYY-MM" = bản cả tháng). Báo cáo tháng dùng bản mới nhất trong tháng. */
 const mkey=id=>String(id).slice(0,7);
 const months=ps=>[...new Set(ps.map(p=>mkey(p.id)))].sort();
 const snapOf=(ps,m)=>{let r=null;for(const p of ps)if(mkey(p.id)===m)r=p;return r};
 // Mốc "kỳ trước" của tháng m = file tải lên ngay trước bản đang dùng (bản mới nhất của tháng m), có thể cùng tháng
-const prevSnap=(ps,m)=>{const c=snapOf(ps,m);if(c)return prevOf(ps,c.id);let r=null;for(const p of ps)if(mkey(p.id)<m)r=p;return r};
+const prevSnap=(ps,m)=>{const c=snapOf(ps,m);if(c)return prevOf(ps,c.id,!!c.isDemo);let r=null;for(const p of ps)if(mkey(p.id)<m)r=p;return r};
 const dlabel=id=>String(id).length>7?`${id.slice(8,10)}/${id.slice(5,7)}/${id.slice(0,4)}`:"cả tháng";
 /* Ngày dữ liệu nằm ở cột thứ 5 (cột E), lặp lại trên mọi dòng. Nhận: số ngày Excel, dd/mm/yyyy, dd/mm/yy, yyyy-mm-dd, yyyymmdd, dd-MON-yy(yy) (vd 30-NOV-26). */
 const DATE_COL=4;
 const MON3=["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
 const ymd=(y,m,d)=>{y=+y;m=+m;d=+d;if(!(y>=2000&&y<=2100&&m>=1&&m<=12&&d>=1))return null;const dim=new Date(Date.UTC(y,m,0)).getUTCDate();if(d>dim)return null;return y+"-"+String(m).padStart(2,"0")+"-"+String(d).padStart(2,"0")};
 const serialDate=n=>{const t=new Date(Date.UTC(1899,11,30)+Math.floor(n)*864e5);return ymd(t.getUTCFullYear(),t.getUTCMonth()+1,t.getUTCDate())};
-function parseDateCell(v){
- if(typeof v==="number"){if(!Number.isFinite(v))return null;if(Number.isInteger(v)&&v>=20000101&&v<=21001231)return ymd(Math.floor(v/1e4),Math.floor(v/100)%100,v%100);if(v>=20000&&v<80000)return serialDate(v);return null}
+// d1904: file Excel dùng hệ ngày 1904 (Excel Mac cũ) – số ngày lệch 1462 so với hệ 1900
+function parseDateCell(v,d1904){
+ if(typeof v==="number"){if(!Number.isFinite(v))return null;if(Number.isInteger(v)&&v>=20000101&&v<=21001231)return ymd(Math.floor(v/1e4),Math.floor(v/100)%100,v%100);if(v>=20000&&v<80000)return serialDate(v+(d1904?1462:0));return null}
  const t=String(v??"").trim().split(/\s|(?<=\d)T(?=\d)/)[0];if(!t)return null;let m;
  if(m=t.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/))return ymd(m[1],m[2],m[3]);
  if(m=t.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/))return ymd(m[3],m[2],m[1]);
@@ -282,9 +514,9 @@ function parseDateCell(v){
  if(/^\d{5}(\.\d+)?$/.test(t))return serialDate(+t);
  return null}
 /* Ngày xuất hiện nhiều nhất ở cột 5 (bằng nhau thì lấy ngày sau). */
-function findDataDate(aoa){
+function findDataDate(aoa,d1904){
  const cnt=new Map(),first=new Map();
- aoa.forEach((r,i)=>{const d=parseDateCell((r||[])[DATE_COL]);if(d){cnt.set(d,(cnt.get(d)||0)+1);if(!first.has(d))first.set(d,i)}});
+ aoa.forEach((r,i)=>{const d=parseDateCell((r||[])[DATE_COL],d1904);if(d){cnt.set(d,(cnt.get(d)||0)+1);if(!first.has(d))first.set(d,i)}});
  if(!cnt.size)return null;
  const list=[...cnt].sort((a,b)=>b[1]-a[1]||b[0].localeCompare(a[0]));
  return {id:list[0][0],n:list[0][1],cell:"E"+(first.get(list[0][0])+1),others:list.slice(1).map(x=>x[0]).sort()}}
@@ -295,15 +527,19 @@ function dateInText(t){
  t=t.replace(/^[\s:.,;=-]+/,"").replace(/^ngay\s+/,"");let m;
  if(m=t.match(/^(\d{1,2})\s*thang\s*(\d{1,2})\s*(?:nam\s*)?(\d{4})/))return ymd(m[3],m[2],m[1]);
  const tok=t.match(/^[0-9a-z./-]+/);return tok?parseDateCell(tok[0].replace(/(\d)t\d.*$/,"$1").replace(/[./-]+$/,"")):null}
-function findReportDate(sheets){
- const hits=[];
+// headerRow: dòng tiêu đề bảng của trang đầu. Câu "Đến ngày" nằm trong các dòng dữ liệu khách hàng (vd ghi chú
+// "thu phí đến ngày …") chỉ được dùng khi không còn câu nào ở phần đầu báo cáo / trang khác.
+function findReportDate(sheets,headerRow=-1,d1904=false){
+ const hits=[];const cellDate=v=>v===""||v==null?null:(parseDateCell(v,d1904)||(typeof v==="string"?dateInText(foldVi(v)):null));
  sheets.forEach(({name,aoa},si)=>aoa.forEach((r,i)=>(r||[]).forEach((c,j)=>{
   if(typeof c!=="string")return;const n=foldVi(c);const k=n.indexOf("den ngay");if(k<0)return;
   let d=dateInText(n.slice(k+8));
-  if(!d)for(let jj=j+1;jj<r.length;jj++){const v=r[jj];if(v===""||v==null)continue;d=parseDateCell(v)||(typeof v==="string"?dateInText(foldVi(v)):null);break}
-  if(d)hits.push({id:d,cell:(si>0?name+"!":"")+colName(j)+(i+1),text:String(c).trim().slice(0,80)})})));
+  if(!d)for(let jj=j+1;jj<r.length;jj++){const v=r[jj];if(v===""||v==null)continue;d=cellDate(v);break}
+  if(!d)d=cellDate((aoa[i+1]||[])[j]);   // tiêu đề 2 dòng: ngày ở ô ngay dưới
+  if(d)hits.push({id:d,cell:(si>0?name+"!":"")+colName(j)+(i+1),text:String(c).trim().slice(0,80),inData:si===0&&headerRow>=0&&i>headerRow})})));
  if(!hits.length)return null;
- return {...hits[0],others:[...new Set(hits.map(h=>h.id))].filter(x=>x!==hits[0].id).sort()}}
+ const pick=hits.filter(h=>!h.inData);const grp=pick.length?pick:hits;const{inData,...h}=grp[0];
+ return {...h,others:[...new Set(grp.map(x=>x.id))].filter(x=>x!==h.id).sort()}}
 const todayID=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
 const nowStr=()=>new Date().toLocaleString("vi-VN");
 const isKKH=t=>{const n=norm(t);return n.includes("kkh")||n.includes("khongkyhan")};
@@ -346,14 +582,19 @@ function guessMap(hdr){const m={},used=new Set();
   m[f.k]=best;if(best>=0)used.add(best)}
  return m}
 function findHeader(aoa){let bi=0,bs=-1;for(let i=0;i<Math.min(15,aoa.length);i++){const m=guessMap(aoa[i]||[]);const s=Object.values(m).filter(v=>v>=0).length;if(s>bs){bs=s;bi=i}}return bi}
-function parseNum(v){if(typeof v==="number")return Number.isFinite(v)?v:NaN;let s=String(v??"").trim().replace(/\s|vnd|đ/gi,"");if(!s||s==="-")return NaN;let neg=false;if(/^\(.*\)$/.test(s)){neg=true;s=s.slice(1,-1)}
+// Nhóm hàng nghìn hợp lệ: nhóm đầu 1–3 chữ số, các nhóm sau đúng 3 chữ số ("1.2.3" không phải số)
+const thGroups=(x,sep)=>{const p=x.split(sep);const h=p[0].replace(/^-/,"");return h.length>=1&&h.length<=3&&p.slice(1).every(q=>q.length===3)};
+function parseNum(v){if(typeof v==="number")return Number.isFinite(v)?v:NaN;let s=String(v??"").trim().replace(/\s|vn[dđ]|đ/gi,"");if(!s||s==="-")return NaN;let neg=false;if(/^\(.*\)$/.test(s)){neg=true;s=s.slice(1,-1)}
  const lc=s.lastIndexOf(","),ld=s.lastIndexOf(".");
- if(lc>-1&&ld>-1)s=lc>ld?s.replace(/\./g,"").replace(",","."):s.replace(/,/g,"");
- else if(lc>-1){const p=s.split(",");s=(p.length>2||p[p.length-1].length===3)?s.replace(/,/g,""):s.replace(",",".")}
- else if(ld>-1){const p=s.split(".");if(p.length>2||p[p.length-1].length===3)s=s.replace(/\./g,"")}
+ if(lc>-1&&ld>-1){const th=lc>ld?".":",",di=Math.max(lc,ld);const ip=s.slice(0,di);if(!thGroups(ip,th))return NaN;s=ip.split(th).join("")+"."+s.slice(di+1)}
+ else if(lc>-1){const p=s.split(",");if(p.length>2||p[p.length-1].length===3){if(!thGroups(s,","))return NaN;s=p.join("")}else s=s.replace(",",".")}
+ else if(ld>-1){const p=s.split(".");if(p.length>2||p[p.length-1].length===3){if(!thGroups(s,"."))return NaN;s=p.join("")}}
  if(!/^-?\d*\.?\d+$/.test(s))return NaN;const n=Number(s);return neg?-n:n}
+// CSV: UTF-8, UTF-16 (có BOM) hoặc bảng mã Windows tiếng Việt (1258) của Excel Windows cũ
+function decodeCSV(b){if(b[0]===0xFF&&b[1]===0xFE)return new TextDecoder("utf-16le").decode(b);if(b[0]===0xFE&&b[1]===0xFF)return new TextDecoder("utf-16be").decode(b);
+ try{return new TextDecoder("utf-8",{fatal:true}).decode(b)}catch(e){return new TextDecoder("windows-1258").decode(b)}}
 async function readWorkbook(file){const name=file.name.toLowerCase();
- if(name.endsWith(".csv")||name.endsWith(".txt")){const text=new TextDecoder("utf-8").decode(await file.arrayBuffer());return XLSX.read(text.replace(/^﻿/,""),{type:"string",raw:true})}
+ if(name.endsWith(".csv")||name.endsWith(".txt")){const text=decodeCSV(new Uint8Array(await file.arrayBuffer()));return XLSX.read(text.replace(/^\uFEFF/,""),{type:"string",raw:true})}
  return XLSX.read(await file.arrayBuffer(),{type:"array"})}
 function validate(aoa,hi,map,emps,flt){
  const empMap=new Map(emps.map(e=>[e.mis,e.name]));const nameIdx=new Map();for(const e of emps){const k=norm(e.name);nameIdx.set(k,nameIdx.has(k)?"__dup":e.mis)}const rows=[],status=[],seen=new Set(),owner=new Map();let nonKKH=0,blank=0;
@@ -391,13 +632,15 @@ function compute(p,mis,prev){
    for(const [k,c] of cm)c.avg=pm.has(k)?pm.get(k).end:0;
    for(const [k,c] of pm)if(!cm.has(k))cm.set(k,{mis:c.mis,cif:c.cif,name:c.name,avg:c.end,end:0,accts:[],lost:true})}
   else for(const c of cm.values())c.avg=NaN}
- const customers=[...cm.values()].map(c=>({...c,diff:c.end-c.avg}));
+ const customers=[...cm.values()].map(c=>({...c,diff:dif(c.end,c.avg)}));
  const sm=new Map();for(const c of customers){let s=sm.get(c.mis);if(!s){s={mis:c.mis,cifs:new Set(),avg:0,end:0,inc:0,dec:0};sm.set(c.mis,s)}if(!c.lost)s.cifs.add(c.cif);s.avg+=c.avg;s.end+=c.end;if(c.diff>0)s.inc++;else if(c.diff<0)s.dec++}
- const staff=[...sm.values()].map(s=>({mis:s.mis,n:s.cifs.size,avg:s.avg,end:s.end,diff:s.end-s.avg,g:s.avg?(s.end-s.avg)/s.avg:NaN,inc:s.inc,dec:s.dec}));
+ const staff=[...sm.values()].map(s=>({mis:s.mis,n:s.cifs.size,avg:s.avg,end:s.end,diff:dif(s.end,s.avg),g:s.avg?(s.end-s.avg)/s.avg:NaN,inc:s.inc,dec:s.dec}));
  const avg=staff.reduce((a,s)=>a+s.avg,0),end=staff.reduce((a,s)=>a+s.end,0);
  const bl=hasAvg?"CASA bình quân":prev?casaLbl(prev.id):"CASA kỳ trước",bs=hasAvg?"BQ":prev&&String(prev.id).length>7?"ngày "+dlabel(prev.id):"kỳ trước";
- return {hasAvg,bl,bs,noBase:!hasAvg&&!prev,customers,staff,tot:{n:new Set(customers.filter(c=>!c.lost).map(c=>c.cif)).size,avg,end,diff:end-avg,g:avg?(end-avg)/avg:NaN}}}
+ return {hasAvg,bl,bs,noBase:!hasAvg&&!prev,customers,staff,tot:{n:new Set(customers.filter(c=>!c.lost).map(c=>c.cif)).size,avg,end,diff:dif(end,avg),g:avg?dif(end,avg)/avg:NaN}}}
 const casaLbl=id=>String(id).length>7?"CASA ngày "+dlabel(id):"CASA CK "+plabel(id).replace("Tháng ","");
+// Chênh lệch: bỏ sai số dấu phẩy động (0,1+0,2−0,3) để khách hàng không đổi không bị tính là tăng/giảm
+const dif=(a,b)=>{const d=a-b;return Math.abs(d)<1e-9?0:d};
 const topAbs=(arr,n=10)=>arr.filter(c=>Number.isFinite(c.diff)).sort((a,b)=>Math.abs(b.diff)-Math.abs(a.diff)).slice(0,n);
 
 /* ============ DỮ LIỆU DEMO (giả lập, không phải khách hàng thật) ============ */
@@ -458,8 +701,9 @@ function DataManager({emps,periods,onImport,onDelete,onDemo,onBackup,onRestore,t
  const fileRef=useRef(null),restRef=useRef(null);
  const aoa=useMemo(()=>wb&&sheet?XLSX.utils.sheet_to_json(wb.Sheets[sheet],{header:1,raw:true,defval:""}):[],[wb,sheet]);
  const hdr=aoa[hi]||[];
- const rd=useMemo(()=>wb?findReportDate([{name:sheet,aoa},...wb.SheetNames.filter(n=>n!==sheet).map(n=>({name:n,aoa:XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:""})}))]):null,[wb,sheet,aoa]);
- const c5=useMemo(()=>findDataDate(aoa),[aoa]);
+ const d1904=!!wb?.Workbook?.WBProps?.date1904;
+ const rd=useMemo(()=>wb?findReportDate([{name:sheet,aoa},...wb.SheetNames.filter(n=>n!==sheet).map(n=>({name:n,aoa:XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:""})}))],hi,d1904):null,[wb,sheet,aoa,hi,d1904]);
+ const c5=useMemo(()=>findDataDate(aoa,d1904),[aoa,d1904]);
  const dd=rd?{...rd,src:"den"}:(c5?{...c5,src:"c5"}:null);const pid=dd?dd.id:"";
  const missing=FIELDS.filter(f=>reqOf(f)&&!(map[f.k]>=0));
  const noCodes=false;
@@ -467,7 +711,7 @@ function DataManager({emps,periods,onImport,onDelete,onDemo,onBackup,onRestore,t
  const res=useMemo(()=>stage>=2&&!missing.length&&!noCodes?validate(aoa,hi,map,emps,flt):null,[stage,aoa,hi,map,emps,flt,mode]);
  const pickSheet=(w,s)=>{const a=XLSX.utils.sheet_to_json(w.Sheets[s],{header:1,raw:true,defval:""});const h=findHeader(a);setSheet(s);setHi(h);setMap(guessMap(a[h]||[]))};
  async function load(file){setErr("");if(!file)return;if(!/\.(xlsx|xls|csv|txt)$/i.test(file.name)){setErr("Chỉ hỗ trợ file .xlsx, .xls hoặc .csv");return}
-  setBusy(true);try{const w=await readWorkbook(file);if(!w.SheetNames.length)throw new Error("File không có trang tính");setWb(w);setFname(file.name);pickSheet(w,w.SheetNames[0]);setStage(1)}catch(e){setErr("Không đọc được file: "+e.message)}finally{setBusy(false)}}
+  setBusy(true);try{const w=await readWorkbook(file);if(!w.SheetNames.length)throw new Error("File không có trang tính");setWb(w);setFname(file.name);pickSheet(w,w.SheetNames[0]);setStage(1)}catch(e){setErr("Không đọc được file: "+e.message)}finally{setBusy(false);if(fileRef.current)fileRef.current.value=""/* chọn lại đúng file đó (đã sửa) vẫn đọc lại */}}
  function reset(){setStage(0);setWb(null);setFname("");setErr("");if(fileRef.current)fileRef.current.value=""}
  function commit(){if(!pid){setErr("Không tìm thấy câu “Đến ngày …” (hay ngày ở cột 5) trong file — không thể nhập.");return}if(!res.rows.length){setErr("Không có dòng hợp lệ nào thuộc loại KKH để nhập.");return}
   const doIt=()=>{onImport({id:pid,unit,fileName:fname,importedAt:nowStr(),isDemo:false,hasAvg:false,excluded:res.stats.err+res.stats.dup,rows:res.rows});reset()};
@@ -478,8 +722,8 @@ function DataManager({emps,periods,onImport,onDelete,onDemo,onBackup,onRestore,t
    ${ex&&html`<p className="msg err">Đã có bản số liệu ngày ${dlabel(pid)} (nhập lúc ${ex.importedAt}, ${ex.rows.length} dòng). Bản đó sẽ được thay bằng bản này; các ngày khác giữ nguyên.</p>`}`})}
  const shown=res?res.status.filter(s=>filter==="all"||s.st===filter).slice(0,200):[];
  const stLbl={ok:"Hợp lệ",warn:"Cảnh báo",err:"Lỗi",dup:"Trùng",skip:"Bỏ qua"};
- return html`<div className="card"><header><h2>Nhập dữ liệu CASA</h2><div className="steps"><span className=${stage===0?"on":""}>1. Chọn kỳ & file</span><span className=${stage===1?"on":""}>2. Ghép cột</span><span className=${stage===2?"on":""}>3. Kiểm tra & xem trước</span></div></header>
- <div className="row" style=${{marginBottom:14}}><label>Ngày báo cáo<span style=${{padding:"10px 0",fontWeight:400}}>${wb?(pid?html`<b>${dlabel(pid)}</b> · ${plabel(pid)} <span className="mute">${dd.src==="den"?html`(câu “${dd.text}” ở ô ${dd.cell})`:`(ô ${dd.cell}, cột 5 của file)`}</span>`:html`<span className="dn">Không thấy câu “Đến ngày …”</span>`):html`<span className="mute">lấy từ câu “Đến ngày …” trong file</span>`}</span></label>
+ return html`<div className="card"><header><h2>Nhập dữ liệu CASA</h2><div className="steps"><span className=${stage===0?"on":""}>1. Chọn file & đơn vị</span><span className=${stage===1?"on":""}>2. Ghép cột</span><span className=${stage===2?"on":""}>3. Kiểm tra & xem trước</span></div></header>
+ <div className="row" style=${{marginBottom:14,alignItems:"start"}}><label>Ngày báo cáo<span style=${{padding:"10px 0",fontWeight:400}}>${wb?(pid?html`<b>${dlabel(pid)}</b> · ${plabel(pid)} <span className="mute">${dd.src==="den"?html`(câu “${dd.text}” ở ô ${dd.cell})`:`(ô ${dd.cell}, cột 5 của file)`}</span>`:html`<span className="dn">Không thấy câu “Đến ngày …”</span>`):html`<span className="mute">lấy từ câu “Đến ngày …” trong file</span>`}</span></label>
  <label>Đơn vị số tiền trong file nguồn<select value=${unit} onChange=${e=>setUnit(e.target.value)}><option value="dong">Đồng (VNĐ)</option><option value="trieu">Triệu đồng</option></select></label></div>
  <p className="msg ok" style=${{marginTop:0}}>Chỉ tính tài khoản thanh toán CASA: dòng có trường GL = <b>421100000</b>. CASA cuối kỳ lấy từ cột Số tiền nguyên tệ.</p>
  ${err&&html`<p className="msg err">${err}</p>`}
@@ -490,7 +734,7 @@ function DataManager({emps,periods,onImport,onDelete,onDemo,onBackup,onRestore,t
  ${stage===1&&html`<div style=${{display:"grid",gap:12}}><p className="mute" style=${{margin:0}}>File <b>${fname}</b>. Kiểm tra lại cột được tự nhận diện; cột bắt buộc có dấu *.</p>
   <div className="row">${wb.SheetNames.length>1&&html`<label>Trang tính<select value=${sheet} onChange=${e=>pickSheet(wb,e.target.value)}>${wb.SheetNames.map(s=>html`<option key=${s}>${s}</option>`)}</select></label>`}
   <label>Dòng tiêu đề<select value=${hi} onChange=${e=>{const h=+e.target.value;setHi(h);setMap(guessMap(aoa[h]||[]))}}>${aoa.slice(0,15).map((r,i)=>html`<option key=${i} value=${i}>Dòng ${i+1}: ${r.filter(Boolean).slice(0,3).join(" | ").slice(0,50)}</option>`)}</select></label></div>
-  <div className="map">${FIELDS.map(f=>html`<label key=${f.k}><span>${f.l}${reqOf(f)?html`<span className="dn"> *</span>`:""}</span><select value=${map[f.k]??-1} onChange=${e=>setMap({...map,[f.k]:+e.target.value})}><option value="-1">— Không có —</option>${hdr.map((h,i)=>html`<option key=${i} value=${i}>${String(h)||"(cột "+(i+1)+")"}</option>`)}</select></label>`)}</div>
+  <div className="map">${FIELDS.map(f=>html`<label key=${f.k}><span>${f.l.slice(0,f.l.lastIndexOf(" ")+1)}<span style=${{whiteSpace:"nowrap"}}>${f.l.slice(f.l.lastIndexOf(" ")+1)}${reqOf(f)?html`<span className="dn"> *</span>`:""}</span></span><select value=${map[f.k]??-1} onChange=${e=>setMap({...map,[f.k]:+e.target.value})}><option value="-1">— Không có —</option>${hdr.map((h,i)=>html`<option key=${i} value=${i}>${String(h)||"(cột "+(i+1)+")"}</option>`)}</select></label>`)}</div>
   ${!dd&&html`<p className="msg err">Không tìm thấy câu “Đến ngày …” trong file và cột 5 cũng không có ngày. Ngày báo cáo quyết định bản số liệu thuộc ngày/tháng nào nên không thể nhập file này.</p>`}
   ${dd&&dd.src==="c5"&&html`<p className="msg warn">Không thấy câu “Đến ngày …” trong file — tạm dùng ngày ở cột 5 (${dlabel(dd.id)}). Kiểm tra lại file trước khi nhập.</p>`}
   ${dd&&dd.src==="den"&&dd.others.length>0&&html`<p className="msg warn">File có nhiều câu “Đến ngày” với ngày khác nhau (${[dd.id,...dd.others].map(dlabel).join(", ")}). Dùng câu đầu tiên: <b>${dlabel(dd.id)}</b> (ô ${dd.cell}).</p>`}
@@ -502,11 +746,12 @@ function DataManager({emps,periods,onImport,onDelete,onDemo,onBackup,onRestore,t
   <div className="row"><button className="btn ghost" onClick=${reset}>Chọn file khác</button><button className="btn" disabled=${missing.length>0||noCodes||!dd} onClick=${()=>setStage(2)}>Kiểm tra dữ liệu</button></div></div>`}
  ${stage===2&&res&&html`<div style=${{display:"grid",gap:12}}>
   <div className="stats"><div className="stat"><span className="mute">Dòng đọc được</span><b>${res.stats.total}</b></div><div className="stat"><span className="mute">KKH hợp lệ</span><b className="up">${res.stats.ok+res.stats.warn}</b></div><div className="stat"><span className="mute">Cảnh báo</span><b>${res.stats.warn}</b></div><div className="stat"><span className="mute">Lỗi (loại bỏ)</span><b className="dn">${res.stats.err}</b></div><div className="stat"><span className="mute">Trùng (không cộng)</span><b className="dn">${res.stats.dup}</b></div><div className="stat"><span className="mute">GL khác 421100000</span><b>${res.stats.skip}</b></div></div>
-  ${res.stats.err>0?html`<p className="msg err">Có ${res.stats.err} dòng không hợp lệ (MISCODE không có trong danh mục, thiếu CIF hoặc số tiền không đọc được). Các dòng này sẽ không được nhập — xem chi tiết bên dưới.</p>`:html`<p className="msg ok">Không có dòng lỗi. Số liệu được giữ nguyên như file nguồn.</p>`}
-  <div className="row"><label>Lọc<select value=${filter} onChange=${e=>setFilter(e.target.value)}><option value="all">Tất cả</option>${Object.entries(stLbl).map(([k,v])=>html`<option key=${k} value=${k}>${v}</option>`)}</select></label><span className="mute" style=${{fontSize:13}}>Hiển thị tối đa 200 dòng</span></div>
+  ${!res.rows.length&&html`<p className="msg err">Không có dòng nào có GL = ${KKH_GL} (tài khoản thanh toán) để nhập${res.stats.skip?` — ${res.stats.skip} dòng có GL khác đã bị bỏ qua`:""}. Kiểm tra lại cột GL hoặc file nguồn.</p>`}
+  ${res.stats.err>0?html`<p className="msg err">Có ${res.stats.err} dòng không hợp lệ (MISCODE không có trong danh mục, thiếu CIF hoặc số tiền không đọc được). Các dòng này sẽ không được nhập — xem chi tiết bên dưới.</p>`:res.rows.length?html`<p className="msg ok">Không có dòng lỗi. Số liệu được giữ nguyên như file nguồn.</p>`:null}
+  <div className="row"><label>Lọc<select value=${filter} onChange=${e=>setFilter(e.target.value)}><option value="all">Tất cả</option>${Object.entries(stLbl).map(([k,v])=>html`<option key=${k} value=${k}>${v} (${res.status.filter(s=>s.st===k).length})</option>`)}</select></label><span className="mute" style=${{fontSize:13}}>Hiển thị tối đa 200 dòng</span></div>
   <div className="scroll" style=${{maxHeight:420,overflowY:"auto"}}><table className="stack"><thead><tr><th>Dòng</th><th>Trạng thái</th><th>Cán bộ quản lý</th><th>CIF</th><th>Khách hàng</th><th className="num">CASA cuối kỳ</th><th>Ghi chú</th></tr></thead><tbody>
   ${shown.map(s=>html`<tr key=${s.line}><td>${s.line}</td><td><span className=${"chip "+(s.st==="ok"?"up":s.st==="err"||s.st==="dup"?"dn":"")}>${stLbl[s.st]}</span></td><td><b>${s.mis||s.rawMis||"—"}</b><div className="mute" style=${{fontSize:12}}>${s.staff}</div></td><td>${s.cif}</td><td>${s.cname}</td><td className="num">${fm(s.end)}</td><td style=${{fontSize:12}}>${s.note.join("; ")}</td></tr>`)}</tbody></table></div>
-  <div className="row"><button className="btn ghost" onClick=${()=>setStage(1)}>Quay lại ghép cột</button><button className="btn" onClick=${commit}>Nhập ${res.rows.length} dòng — bản ngày ${pid?dlabel(pid):"?"}</button></div></div>`}
+  <div className="row"><button className="btn ghost" onClick=${()=>setStage(1)}>Quay lại ghép cột</button><button className="btn" disabled=${!res.rows.length} onClick=${commit}>Nhập ${res.rows.length} dòng — bản ngày ${pid?dlabel(pid):"?"}</button></div></div>`}
  </div>
  <div className="card"><header><h2>Lịch sử nhập theo ngày</h2><span className="mute">${periods.length} bản · ${months(periods).length} tháng · lưu trên trình duyệt này</span></header>
  <p className="mute" style=${{margin:"-4px 0 12px",fontSize:13}}>Mỗi file là một bản theo <b>ngày báo cáo</b> (câu “Đến ngày …” trong file). Báo cáo của mỗi tháng dùng <b>bản mới nhất</b> trong tháng; kỳ trước là <b>file tải lên ngay trước đó</b> (ngày báo cáo liền trước).</p>
@@ -525,7 +770,7 @@ function StaffReport({P,periods,emps,name,role,me,onPick}){
  const [mis,setMis]=useState(role==="STAFF"?me:emps[0]?.mis);const [q,setQ]=useState("");const [dir,setDir]=useState("all");const [ord,setOrd]=useState("abs");
  const sel=role==="STAFF"?me:mis;const prev=P?prevSnap(periods,mkey(P.id)):null;const calc=useMemo(()=>compute(P,sel,prev),[P,sel,prev]);setLbl(calc);
  // Kỳ thứ 3 để so sánh: file tải lên ngay trước kỳ trước (chỉ hiện khi có dữ liệu thật, không tự tạo số)
- const prev2=prev&&!calc?.hasAvg?prevOf(periods,prev.id):null;
+ const prev2=prev&&!calc?.hasAvg?prevOf(periods,prev.id,!!prev.isDemo):null;
  const c3=useMemo(()=>prev2?compute(prev2,sel,null):null,[prev2,sel]);
  const m3=useMemo(()=>c3?new Map(c3.customers.map(c=>[c.mis+"|"+c.cif,c.end])):null,[c3]);
  const extra=c3?{label:casaLbl(prev2.id),get:c=>m3.has(c.mis+"|"+c.cif)?m3.get(c.mis+"|"+c.cif):null}:null;
@@ -562,7 +807,7 @@ function Exporter({periods,curId,emps,name,toast,log}){
  if(!P)return html`<${Empty}>Chưa có dữ liệu để xuất báo cáo.<//>`;
  const title=scope==="all"?"Toàn chi nhánh":name(scope);const tag=(scope==="all"?"ChiNhanh":scope)+"_"+pid+(P.isDemo?"_DEMO":"");
  const run=async(k,fn)=>{setBusy(k);try{await fn();toast("Đã tạo file.");log(`Xuất ${k} ${title} ${plabel(pid)}`)}catch(e){toast(e.message,1)}finally{setBusy("")}};
- const xlsx=()=>run("Excel",async()=>{const wb=XLSX.utils.book_new();const num=ws=>{for(const k in ws){if(k[0]!=="!"&&typeof ws[k].v==="number"&&!Number.isInteger(ws[k].v))ws[k].z="#,##0.00"}return ws};const r2=v=>Math.round(v*100)/100;
+ const xlsx=()=>run("Excel",async()=>{const wb=XLSX.utils.book_new();const num=ws=>{for(const k in ws){if(k[0]!=="!"&&typeof ws[k].v==="number"&&!Number.isInteger(ws[k].v))ws[k].z="#,##0.00"}return ws};const r2=v=>Number.isFinite(v)?Math.round(v*100)/100:null;/* chưa có kỳ trước: để trống ô như bản iOS */
   const head=[["TPBANK CASA MANAGER"+(P.isDemo?" — DỮ LIỆU DEMO, KHÔNG DÙNG LÀM SỐ LIỆU THẬT":"")],["Phạm vi",title],["Kỳ",plabel(pid)+" — số liệu "+(P.id.length>7?"ngày "+dlabel(P.id):"cả tháng")],["Đơn vị","triệu đồng"],[]];
   XLSX.utils.book_append_sheet(wb,num(XLSX.utils.aoa_to_sheet([...head,["Chỉ tiêu","Giá trị"],["Số khách hàng",calc.tot.n],[BL,r2(calc.tot.avg)],["CASA cuối kỳ",r2(calc.tot.end)],["Chênh lệch CK - "+BS,r2(calc.tot.diff)],["Tỷ lệ tăng trưởng (%)",r2(calc.tot.g*100)]])),"Tổng hợp");
   {const hdr=["MISCODE","Cán bộ bán hàng","CASA CK (triệu đồng)","Top 10 KH có số dư lớn nhất (tỷ đồng)"];
@@ -575,24 +820,27 @@ function Exporter({periods,curId,emps,name,toast,log}){
   XLSX.utils.book_append_sheet(wb,num(XLSX.utils.aoa_to_sheet([...head,ch,...topAbs(calc.customers,10).map(cr)])),"Top 10 biến động");
   XLSX.utils.book_append_sheet(wb,num(XLSX.utils.aoa_to_sheet([...head,ch,...topAbs(calc.customers,1e9).map(cr)])),"Khách hàng");
   await saveFile(`CASA_${tag}.xlsx`,new Uint8Array(XLSX.write(wb,{type:"array",bookType:"xlsx"})))});
- const shot=el=>html2canvas(el,{scale:2,backgroundColor:"#ffffff",useCORS:true});
- const pdf=()=>run("PDF",async()=>{const cv=await shot(repRef.current);const doc=new jspdf.jsPDF("p","mm","a4");const m=8,iw=194,ppm=cv.width/iw,ph=(297-2*m)*ppm;let y=0;
-  while(y<cv.height){const h=Math.min(ph,cv.height-y);const c=document.createElement("canvas");c.width=cv.width;c.height=h;c.getContext("2d").drawImage(cv,0,y,cv.width,h,0,0,cv.width,h);if(y>0)doc.addPage();doc.addImage(c.toDataURL("image/jpeg",.92),"JPEG",m,m,iw,h/ppm);y+=h}
+ // Chụp bản sao có chiều rộng cố định (không phụ thuộc màn hình điện thoại), kèm vị trí các dòng để ngắt trang PDF không cắt đôi dòng.
+ const shot=async(el,W)=>{const box=document.createElement("div");box.style.cssText=`position:absolute;left:-30000px;top:0;width:${W}px`;const c=el.cloneNode(true);c.classList.add("exp");c.style.width=W+"px";c.style.maxWidth="none";c.style.minWidth="0";box.appendChild(c);document.body.appendChild(box);
+  try{if(document.fonts)await document.fonts.ready;const t0=c.getBoundingClientRect().top;const cuts=[...c.querySelectorAll("tr,.ph,.pk,.ps,.pf,.wm")].map(e=>Math.round((e.getBoundingClientRect().bottom-t0)*2));
+   const cv=await html2canvas(c,{scale:2,backgroundColor:"#ffffff",useCORS:true,width:W,windowWidth:Math.max(W+40,1024)});return{cv,cuts:[...new Set(cuts)].sort((a,b)=>a-b)}}finally{box.remove()}};
+ const pdf=()=>run("PDF",async()=>{const{cv,cuts}=await shot(repRef.current,820);const doc=new jspdf.jsPDF("p","mm","a4");const m=8,iw=194,ppm=cv.width/iw,ph=Math.floor((297-2*m)*ppm);let y=0;
+  while(y<cv.height){let e=Math.min(y+ph,cv.height);if(e<cv.height){const b=cuts.filter(v=>v>y+ph*.5&&v<=e).pop();if(b)e=b}const h=e-y;const c=document.createElement("canvas");c.width=cv.width;c.height=h;c.getContext("2d").drawImage(cv,0,y,cv.width,h,0,0,cv.width,h);if(y>0)doc.addPage();doc.addImage(c.toDataURL("image/jpeg",.92),"JPEG",m,m,iw,h/ppm);y+=h}
   await saveFile(`BaoCao_CASA_${tag}.pdf`,doc.output("blob"))});
- const poster=()=>run("Poster",async()=>{const cv=await shot(posRef.current);const blob=await new Promise(r=>cv.toBlob(r,"image/png"));await saveFile(`Poster_CASA_${tag}.png`,blob)});
+ const poster=()=>run("Poster",async()=>{const{cv}=await shot(posRef.current,720);const blob=await new Promise(r=>cv.toBlob(r,"image/png"));await saveFile(`Poster_CASA_${tag}.png`,blob)});
  const rank=[...calc.staff].sort((a,b)=>b.end-a.end);const tops=topAbs(calc.customers,10);
  return html`<div className="card"><div className="row"><label>Kỳ báo cáo<select value=${pid} onChange=${e=>setPid(e.target.value)}>${months(periods).map(m=>{const sp=snapOf(periods,m);return html`<option key=${m} value=${m}>${plabel(m)} · bản ${dlabel(sp.id)}${sp.isDemo?" (DEMO)":""}</option>`})}</select></label>
  <label>Phạm vi<select value=${scope} onChange=${e=>setScope(e.target.value)}><option value="all">Toàn chi nhánh</option>${emps.map(e=>html`<option key=${e.mis} value=${e.mis}>${e.name}</option>`)}</select></label>
  <button className="btn" disabled=${!!busy} onClick=${xlsx}>${busy==="Excel"?html`<span className="spin"></span>`:""} Xuất Excel</button><button className="btn" disabled=${!!busy} onClick=${pdf}>${busy==="PDF"?html`<span className="spin"></span>`:""} Xuất PDF</button><button className="btn" disabled=${!!busy} onClick=${poster}>${busy==="Poster"?html`<span className="spin"></span>`:""} Tạo poster (PNG)</button></div>
  ${P.isDemo&&html`<p className="msg warn" style=${{marginBottom:0}}>Kỳ này là dữ liệu DEMO — mọi file xuất ra đều đóng dấu DEMO.</p>`}</div>
- <div className="grid2" style=${{alignItems:"start"}}><div className="card" style=${{padding:0,overflow:"hidden"}}><div className="paper" ref=${repRef}>
+ <div className="grid2" style=${{alignItems:"start"}}><div className="card pv" style=${{padding:0,overflow:"hidden"}}><div className="paper" ref=${repRef}>
   ${P.isDemo&&html`<div className="wm">DỮ LIỆU DEMO — KHÔNG DÙNG LÀM SỐ LIỆU BÁO CÁO THẬT</div>`}
   <div className="ph"><h2>Báo cáo CASA ${plabel(pid)}</h2><p>${title} · Số liệu ${P.id.length>7?"ngày "+dlabel(P.id):"cả tháng"} · Chỉ tính KKH · Đơn vị: triệu đồng</p></div>
   <div className="pk"><div><span>Số khách hàng</span><b>${calc.tot.n}</b></div><div><span>${BL}</span><b>${fm(calc.tot.avg)}</b></div><div><span>CASA cuối kỳ</span><b>${fm(calc.tot.end)}</b></div><div><span>Chênh lệch CK − ${BS}</span><b className=${calc.tot.diff>=0?"u":"d"}>${fs(calc.tot.diff)}</b></div><div><span>Tăng trưởng</span><b className=${calc.tot.g>=0?"u":"d"}>${fp(calc.tot.g)}</b></div></div>
   ${scope==="all"&&html`<div className="ps"><h3>Xếp hạng chuyên viên</h3><table><thead><tr><th>#</th><th>Chuyên viên</th><th className="num">KH</th><th className="num">${BS==="BQ"?"BQ":"Kỳ trước"}</th><th className="num">CK</th><th className="num">Chênh lệch</th></tr></thead><tbody>${rank.map((s,i)=>html`<tr key=${s.mis}><td>${i+1}</td><td>${name(s.mis)}</td><td className="num">${s.n}</td><td className="num">${fm(s.avg)}</td><td className="num">${fm(s.end)}</td><td className=${"num "+(s.diff>=0?"u":"d")}>${fs(s.diff)}</td></tr>`)}</tbody></table></div>`}
   <div className="ps"><h3>Top 10 khách hàng biến động</h3><table><thead><tr><th>#</th><th>Khách hàng</th><th className="num">${BS==="BQ"?"BQ":"Kỳ trước"}</th><th className="num">CK</th><th className="num">Biến động</th></tr></thead><tbody>${tops.map((c,i)=>html`<tr key=${c.mis+c.cif}><td>${i+1}</td><td>${c.name||c.cif}</td><td className="num">${fm(c.avg)}</td><td className="num">${fm(c.end)}</td><td className=${"num "+(c.diff>=0?"u":"d")}>${fs(c.diff)}</td></tr>`)}</tbody></table></div>
   <div className="pf">TPBANK CASA MANAGER · Nguồn: ${P.fileName} · Lập lúc ${nowStr()}</div></div></div>
- <div className="card" style=${{padding:0,overflow:"hidden"}}><div className="paper poster" ref=${posRef}>
+ <div className="card pv" style=${{padding:0,overflow:"hidden"}}><div className="paper poster" ref=${posRef}>
   ${P.isDemo&&html`<div className="wm">DEMO</div>`}
   <div className="ph"><p style=${{opacity:.8,margin:0}}>TPBank · CASA ${plabel(pid)}</p><h2>${scope==="all"?"Bức tranh CASA chi nhánh":title}</h2></div>
   <div className="big">${fm(calc.tot.end)}</div><div style=${{padding:"0 30px",color:"#6B6178",fontSize:13}}>triệu đồng CASA cuối kỳ · ${calc.tot.n} khách hàng</div>
@@ -613,7 +861,7 @@ function Settings({emps,setEmps,audit,toast,ask}){
  <div className="row" style=${{marginTop:12}}><label>MISCODE<input type="text" value=${mis} onInput=${e=>setMis(e.target.value)} placeholder="D12345678"/></label><label>Họ tên<input type="text" value=${nm} onInput=${e=>setNm(e.target.value)}/></label><button className="btn" onClick=${add}>Thêm / cập nhật</button></div></div>
  <div className="card"><header><h2>Nhật ký thao tác</h2><span className="mute">AuditLogs (cục bộ)</span></header>${audit.length?html`<div className="scroll" style=${{maxHeight:300,overflowY:"auto"}}><table><tbody>${[...audit].reverse().slice(0,100).map((a,i)=>html`<tr key=${i}><td style=${{whiteSpace:"nowrap"}}>${a.t}</td><td><span className="chip">${a.role}</span></td><td>${a.action}</td></tr>`)}</tbody></table></div>`:html`<p className="mute">Chưa có thao tác.</p>`}</div>
  <div className="card"><header><h2>Hướng dẫn cấu hình Supabase</h2><button className="btn ghost" onClick=${copy}>Sao chép SQL</button></header>
- <ol style=${{paddingLeft:20,margin:"0 0 12px"}}><li>Tạo project tại supabase.com (chọn region Singapore cho độ trễ thấp).</li><li>Vào SQL Editor, dán và chạy toàn bộ đoạn SQL bên dưới: tạo 6 bảng, hàm phân quyền và chính sách RLS.</li><li>Authentication → tắt đăng ký công khai (Disable signups); ADMIN tạo tài khoản cho từng người.</li><li>Thêm vai trò vào bảng <code>user_roles</code>: ADMIN, MANAGER, hoặc STAFF kèm MISCODE.</li><li>Lấy Project URL và khoá <b>publishable/anon</b> (Settings → API) để cấu hình ứng dụng. Không bao giờ đưa khoá <code>service_role</code> hay mật khẩu vào mã nguồn.</li><li>Kiểm thử: đăng nhập bằng tài khoản STAFF và xác nhận chỉ thấy khách hàng có MISCODE của mình.</li></ol>
+ <ol style=${{paddingLeft:20,margin:"0 0 12px"}}><li>Tạo project tại supabase.com (chọn region Singapore cho độ trễ thấp).</li><li>Vào SQL Editor, dán và chạy toàn bộ đoạn SQL bên dưới: tạo 6 bảng (đã gồm migrations 002–006), hàm phân quyền và chính sách RLS.</li><li>Authentication → tắt đăng ký công khai (Disable signups); ADMIN tạo tài khoản cho từng người.</li><li>Thêm vai trò vào bảng <code>user_roles</code>: ADMIN, MANAGER, hoặc STAFF kèm MISCODE.</li><li>Lấy Project URL và khoá <b>publishable/anon</b> (Settings → API) để cấu hình ứng dụng. Không bao giờ đưa khoá <code>service_role</code> hay mật khẩu vào mã nguồn.</li><li>Kiểm thử: đăng nhập bằng tài khoản STAFF và xác nhận chỉ thấy khách hàng có MISCODE của mình.</li></ol>
  <pre>${SQL}</pre></div>`}
 
 /* ============ ỨNG DỤNG CHÍNH ============ */
@@ -643,6 +891,8 @@ function App(){
  const empMap=useMemo(()=>new Map(emps.map(e=>[e.mis,e.name])),[emps]);const name=m=>empMap.get(m)||m;
  const P=snapOf(periods,cur);const scope=role==="STAFF"?me:null;const calc=useMemo(()=>compute(P,scope,prevSnap(periods,cur)),[P,scope,periods,cur]);setLbl(calc);
  const allowed=VIEWS.filter(v=>v[2].includes(role));const v=allowed.find(x=>x[0]===view)?view:"tong-quan";
+ // Đổi vai trò khi đang ở trang bị ẩn: cập nhật cả địa chỉ (#…) về Tổng quan
+ useEffect(()=>{if(v!==view){history.replaceState(null,"","#"+v);setView(v)}},[v,view]);
  const onPick=c=>setDlg({title:c.name||c.cif,body:html`<${CustomerBody} c=${c} name=${name} unitNote=${"Tổng hợp: triệu đồng; cột nguồn: "+(P?.unit==="dong"?"đồng":"triệu đồng")}/>`});
  if(!ready)return html`<div className="boot">Đang mở dữ liệu…</div>`;
  const nav=cl=>allowed.map(([k,l])=>html`<a key=${k} href=${"#"+k} className=${k===v?"on":""}>${l}</a>`);

@@ -7,9 +7,11 @@ public struct RepositorySnapshot: Sendable {
     public var employees: [Employee]
     public var periods: [Period]
     public var audit: [AuditEntry]
+    /// Cán bộ đã ngừng hoạt động: chỉ để hiện họ tên trong báo cáo các kỳ cũ.
+    public var formerEmployees: [Employee]
 
-    public init(employees: [Employee], periods: [Period], audit: [AuditEntry]) {
-        self.employees = employees; self.periods = periods; self.audit = audit
+    public init(employees: [Employee], periods: [Period], audit: [AuditEntry], formerEmployees: [Employee] = []) {
+        self.employees = employees; self.periods = periods; self.audit = audit; self.formerEmployees = formerEmployees
     }
 }
 
@@ -104,7 +106,7 @@ public final class SupabaseRepository: CasaRepository, @unchecked Sendable {
 
     public init(client: SupabaseClient) { self.client = client }
 
-    struct EmployeeRow: Decodable { let miscode: String; let full_name: String }
+    struct EmployeeRow: Decodable { let miscode: String; let full_name: String; let active: Bool? }
     struct PeriodRow: Decodable {
         let id: String
         let source_file: String?
@@ -125,18 +127,28 @@ public final class SupabaseRepository: CasaRepository, @unchecked Sendable {
         let casa_avg: Double?
         let casa_end: Double
     }
+    /// Giá trị JSON bất kỳ trong `detail` (jsonb): chỉ giữ chuỗi; số/boolean/mảng không làm hỏng cả danh sách.
+    struct LooseValue: Decodable {
+        let string: String?
+        init(from decoder: Decoder) throws {
+            let c = try decoder.singleValueContainer()
+            string = try? c.decode(String.self)
+        }
+    }
     struct AuditRow: Decodable {
         let action: String
-        let detail: [String: String]?
+        let detail: [String: LooseValue]?
         let created_at: String
     }
 
     public func loadAll() async throws -> RepositorySnapshot {
-        let emps = try await client.select("employees", EmployeeRow.self, query: [
-            URLQueryItem(name: "select", value: "miscode,full_name"),
-            URLQueryItem(name: "active", value: "eq.true"),
+        // Lấy cả cán bộ đã ngừng hoạt động để báo cáo kỳ cũ vẫn hiện họ tên.
+        let allEmps = try await client.select("employees", EmployeeRow.self, query: [
+            URLQueryItem(name: "select", value: "miscode,full_name,active"),
             URLQueryItem(name: "order", value: "miscode"),
-        ]).map { Employee(mis: $0.miscode, name: $0.full_name) }
+        ])
+        let emps = allEmps.filter { $0.active != false }.map { Employee(mis: $0.miscode, name: $0.full_name) }
+        let former = allEmps.filter { $0.active == false }.map { Employee(mis: $0.miscode, name: $0.full_name) }
 
         let pRows = try await client.select("reporting_periods", PeriodRow.self, query: [
             URLQueryItem(name: "select", value: "id,source_file,source_unit,is_demo,has_avg,excluded_rows,imported_at"),
@@ -169,8 +181,8 @@ public final class SupabaseRepository: CasaRepository, @unchecked Sendable {
             URLQueryItem(name: "select", value: "action,detail,created_at"),
             URLQueryItem(name: "order", value: "created_at.desc"),
             URLQueryItem(name: "limit", value: "500"),
-        ])) ?? []).reversed().map { AuditEntry(t: Self.localTime($0.created_at), role: $0.detail?["role"] ?? "", action: $0.action) }
-        return RepositorySnapshot(employees: emps, periods: periods, audit: audit)
+        ])) ?? []).reversed().map { AuditEntry(t: Self.localTime($0.created_at), role: $0.detail?["role"]?.string ?? "", action: $0.action) }
+        return RepositorySnapshot(employees: emps, periods: periods, audit: audit, formerEmployees: former)
     }
 
     public func savePeriod(_ period: Period) async throws {

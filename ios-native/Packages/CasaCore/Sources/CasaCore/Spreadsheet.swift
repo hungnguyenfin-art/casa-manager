@@ -12,6 +12,8 @@ public struct Sheet: Sendable {
 
 public struct Workbook: Sendable {
     public let sheets: [Sheet]
+    /// File dùng hệ ngày 1904 (Excel Mac cũ, `<workbookPr date1904="1">`): số ngày lệch 1462.
+    public var date1904: Bool = false
 }
 
 // MARK: - Đọc file
@@ -29,11 +31,27 @@ public enum SpreadsheetReader {
 }
 
 public enum CSVReader {
-    /// Đọc CSV UTF-8 (có hoặc không BOM), tự nhận dấu phân cách `,` `;` hoặc Tab.
+    static func decode(_ data: Data) -> String? {
+        let b = [UInt8](data.prefix(3))
+        if b.count >= 2, (b[0] == 0xFF && b[1] == 0xFE) || (b[0] == 0xFE && b[1] == 0xFF) {
+            return String(data: data, encoding: .utf16)
+        }
+        if let s = String(data: data, encoding: .utf8) { return s }
+        // Không phải UTF-8: thử bảng mã tiếng Việt của Windows rồi Latin-1 của Windows.
+        #if canImport(Darwin)
+        // kCFStringEncodingWindowsVietnamese = 0x0508
+        let cp1258 = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(0x0508)))
+        if let s = String(data: data, encoding: cp1258) { return s }
+        #endif
+        return String(data: data, encoding: .windowsCP1252)
+    }
+
+    /// Đọc CSV, tự nhận dấu phân cách `,` `;` hoặc Tab.
+    /// Bảng mã: UTF-8 (có/không BOM), UTF-16 (Excel "Unicode Text", có BOM), Windows-1258/1252 (Excel Windows cũ).
     /// Mọi ô là chữ (giống chế độ `raw` của bản web); số được đọc ở bước kiểm tra.
     public static func parse(_ data: Data) throws -> SheetRows {
-        guard var text = String(data: data, encoding: .utf8) else {
-            throw CasaError.unreadableFile("CSV phải lưu dạng UTF-8")
+        guard var text = decode(data) else {
+            throw CasaError.unreadableFile("không đọc được bảng mã của file CSV — hãy lưu lại dạng CSV UTF-8")
         }
         if text.hasPrefix("\u{FEFF}") { text.removeFirst() }
         let firstLine = text.prefix { $0 != "\n" && $0 != "\r" }
@@ -95,20 +113,32 @@ public enum XLSXReader {
         }
 
         guard let wbData = try entry("xl/workbook.xml") else { throw CasaError.unreadableFile("thiếu xl/workbook.xml") }
-        let sheetsInfo = XMLWorkbook.parse(wbData)
+        let wbInfo = XMLWorkbook.parse(wbData)
+        let sheetsInfo = wbInfo.sheets
         var rels: [String: String] = [:]
         if let relData = try entry("xl/_rels/workbook.xml.rels") { rels = XMLRels.parse(relData) }
         let shared = try entry("xl/sharedStrings.xml").map(XMLSharedStrings.parse) ?? []
 
         var sheets: [Sheet] = []
         for (index, info) in sheetsInfo.enumerated() {
-            var target = rels[info.rid] ?? "worksheets/sheet\(index + 1).xml"
-            if target.hasPrefix("/") { target = String(target.dropFirst()) } else { target = "xl/" + target }
+            let target = resolvePart(rels[info.rid] ?? "worksheets/sheet\(index + 1).xml")
             guard let sd = try entry(target) else { continue }
             sheets.append(Sheet(name: info.name, rows: XMLSheet.parse(sd, shared: shared)))
         }
         if sheets.isEmpty { throw CasaError.emptyWorkbook }
-        return Workbook(sheets: sheets)
+        return Workbook(sheets: sheets, date1904: wbInfo.date1904)
+    }
+
+    /// Đường dẫn phần tử trong gói xlsx từ Target của workbook.xml.rels:
+    /// "worksheets/sheet1.xml", "./worksheets/sheet1.xml", "/xl/worksheets/sheet1.xml", "../xl/…" → "xl/worksheets/sheet1.xml".
+    static func resolvePart(_ target: String) -> String {
+        var parts: [Substring] = target.hasPrefix("/") ? [] : ["xl"]
+        for p in target.split(separator: "/", omittingEmptySubsequences: true) {
+            if p == "." { continue }
+            if p == ".." { if !parts.isEmpty { parts.removeLast() }; continue }
+            parts.append(p)
+        }
+        return parts.joined(separator: "/")
     }
 
     /// "B12" → cột 1 (đếm từ 0).
@@ -127,11 +157,13 @@ public enum XLSXReader {
 
 private final class XMLWorkbook: NSObject, XMLParserDelegate {
     var sheets: [(name: String, rid: String)] = []
-    static func parse(_ d: Data) -> [(name: String, rid: String)] {
-        let h = XMLWorkbook(); let p = XMLParser(data: d); p.delegate = h; _ = p.parse(); return h.sheets
+    var date1904 = false
+    static func parse(_ d: Data) -> XMLWorkbook {
+        let h = XMLWorkbook(); let p = XMLParser(data: d); p.delegate = h; _ = p.parse(); return h
     }
     func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?,
                 attributes a: [String: String] = [:]) {
+        if local(name) == "workbookPr", let v = a["date1904"] { date1904 = (v == "1" || v.lowercased() == "true") }
         if local(name) == "sheet" {
             let rid = a["r:id"] ?? a.first { $0.key.hasSuffix(":id") }?.value ?? ""
             sheets.append((a["name"] ?? "Sheet\(sheets.count + 1)", rid))

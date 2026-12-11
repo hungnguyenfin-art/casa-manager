@@ -72,6 +72,9 @@ final class TextAndNumberTests: XCTestCase {
         XCTAssertTrue(PeriodID.isValid("2026-01"))
         XCTAssertFalse(PeriodID.isValid("2026-13"))
         XCTAssertFalse(PeriodID.isValid("26-1"))
+        XCTAssertTrue(PeriodID.isValid("2028-02-29"))
+        XCTAssertFalse(PeriodID.isValid("2026-02-31"), "ngày không có thật")
+        XCTAssertFalse(PeriodID.isValid("2026-99-99"))
         let ps = ["2026-09", "2026-10", "2026-12"].map {
             Period(id: $0, unit: .dong, fileName: "", importedAt: "", isDemo: false, hasAvg: false, excluded: 0, rows: [])
         }
@@ -123,8 +126,8 @@ final class TextAndNumberTests: XCTestCase {
             let sheets = (pair[0] as! [[String: Any]]).map { sh in
                 Sheet(name: sh["name"] as! String, rows: (sh["aoa"] as! [[Any]]).map { $0.map(Golden.cell) })
             }
-            let got = ReportDate.find(in: sheets)
-            if let e = pair[1] as? [String: Any] {
+            let got = ReportDate.find(in: sheets, headerRow: pair[1] as! Int)
+            if let e = pair[2] as? [String: Any] {
                 XCTAssertEqual(got?.id, e["id"] as? String, "\(pair[0])")
                 XCTAssertEqual(got?.cell, e["cell"] as? String)
                 XCTAssertEqual(got?.text, e["text"] as? String)
@@ -468,5 +471,39 @@ final class BackupTests: XCTestCase {
         let again = try BackupFile.decode(try f.encoded())
         XCTAssertEqual(again.periods, f.periods)
         XCTAssertThrowsError(try BackupFile.decode(Data("{\"app\":\"khac\"}".utf8)))
+    }
+}
+
+final class FileReadingTests: XCTestCase {
+    func testResolvePartPaths() {
+        XCTAssertEqual(XLSXReader.resolvePart("worksheets/sheet1.xml"), "xl/worksheets/sheet1.xml")
+        XCTAssertEqual(XLSXReader.resolvePart("./worksheets/sheet1.xml"), "xl/worksheets/sheet1.xml")
+        XCTAssertEqual(XLSXReader.resolvePart("/xl/worksheets/sheet1.xml"), "xl/worksheets/sheet1.xml")
+        XCTAssertEqual(XLSXReader.resolvePart("../xl/worksheets/sheet1.xml"), "xl/worksheets/sheet1.xml")
+    }
+
+    func testCSVUTF16AndLegacyEncoding() throws {
+        let text = "CIF;Số tiền\nC1;1.000\n"
+        var u16 = Data([0xFF, 0xFE]); u16.append(text.data(using: .utf16LittleEndian)!)
+        let a = try CSVReader.parse(u16)
+        XCTAssertEqual(a[0], [.text("CIF"), .text("Số tiền")])
+        let latin = "CIF;Montant\nC1;café\n".data(using: .windowsCP1252)!
+        XCTAssertEqual(try CSVReader.parse(latin)[1][1], .text("café"))
+    }
+
+    func testDate1904RealFile() throws {
+        let wb = try SpreadsheetReader.read(data: Golden.fixture("date1904.xlsx"), fileName: "date1904.xlsx")
+        XCTAssertTrue(wb.date1904)
+        XCTAssertEqual(ReportDate.find(in: wb.sheets, headerRow: 2, date1904: wb.date1904)?.id, "2026-11-27")
+        XCTAssertEqual(DataDate.find(in: wb.sheets[0].rows, date1904: wb.date1904)?.id, "2026-11-27")
+        XCTAssertNotEqual(DataDate.find(in: wb.sheets[0].rows)?.id, "2026-11-27", "bỏ qua hệ 1904 sẽ lệch 4 năm")
+    }
+
+    func testDate1904() {
+        let golden = Golden.json["date1904"] as! [[Any]]
+        for g in golden {
+            let cell: CellValue = (g[0] as? String).map { .text($0) } ?? .number((g[0] as! NSNumber).doubleValue)
+            XCTAssertEqual(DataDate.parse(cell, date1904: g[1] as! Bool), g[2] as? String)
+        }
     }
 }

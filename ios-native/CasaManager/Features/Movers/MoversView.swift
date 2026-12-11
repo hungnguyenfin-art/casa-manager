@@ -36,6 +36,10 @@ struct MoversView: View {
         .navigationTitle("Top biến động")
         .toolbar { ToolbarItem(placement: .topBarLeading) { PeriodMenu() } }
         .sheet(item: $selected) { CustomerDetailView(customer: $0) }
+        // Đổi vai trò (vd ADMIN → STAFF) khi đang ở mục "Theo cán bộ": quay về mục được phép xem.
+        .onChange(of: store.role, initial: true) { _, _ in
+            if !sections.contains(section) { section = .up }
+        }
     }
 
     private func content(_ r: CasaReport) -> some View {

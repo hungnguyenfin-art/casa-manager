@@ -58,6 +58,21 @@ exception when raise_exception then
   if sqlerrm like 'KIỂM TRA%' then raise; end if;
 end $$;
 select pg_temp.check(true, 'mã bản sai định dạng bị từ chối');
+do $$ begin
+  perform public.import_period('{"id":"2026-02-31","unit":"dong","file":"x","rows":[]}'::jsonb);
+  raise exception 'KIỂM TRA THẤT BẠI: ngày không có thật phải bị từ chối';
+exception when raise_exception then
+  if sqlerrm like 'KIỂM TRA%' then raise; end if;
+end $$;
+select pg_temp.check(true, 'ngày không có thật (31/02) bị từ chối');
+-- Thiếu số tài khoản: 2 dòng cùng CIF + cán bộ, khác số dư -> giữ cả hai (khớp bước kiểm tra của app)
+select public.import_period('{"id":"2026-11-10","unit":"dong","file":"n10","rows":[{"mis":"D01800420","cif":"C2","gl":"421100000","end":5},{"mis":"D01800420","cif":"C2","gl":"421100000","end":7}]}'::jsonb);
+select pg_temp.check((select sum(casa_end) from public.casa_records where period_id = '2026-11-10') = 12, 'dòng thiếu STK không bị khoá trùng từ chối');
+do $$ begin
+  perform public.import_period('{"id":"2026-11-11","unit":"dong","file":"x","rows":[{"mis":"D01800420","cif":"C2","acct":"T1","gl":"421100000","end":1},{"mis":"D01800420","cif":"C2","acct":"T1","gl":"421100000","end":2}]}'::jsonb);
+  raise exception 'KIỂM TRA THẤT BẠI: trùng CIF + STK phải bị từ chối';
+exception when unique_violation then null; end $$;
+select pg_temp.check(true, 'trùng CIF + số tài khoản vẫn bị chặn');
 delete from public.reporting_periods where id like '2026-11%';
 reset role;
 

@@ -12,7 +12,7 @@ public struct CustomerSummary: Identifiable, Hashable, Sendable {
     public let accounts: [CasaRow]
     /// Có ở kỳ trước nhưng không còn ở kỳ này.
     public let lost: Bool
-    public var diff: Double { end - base }
+    public var diff: Double { Calculator.difference(end, base) }
 }
 
 /// Tổng hợp theo cán bộ.
@@ -24,16 +24,16 @@ public struct StaffSummary: Identifiable, Hashable, Sendable {
     public let end: Double
     public let increased: Int
     public let decreased: Int
-    public var diff: Double { end - base }
-    public var growth: Double { (base != 0 && !base.isNaN) ? (end - base) / base : .nan }
+    public var diff: Double { Calculator.difference(end, base) }
+    public var growth: Double { (base != 0 && !base.isNaN) ? diff / base : .nan }
 }
 
 public struct Totals: Hashable, Sendable {
     public let customerCount: Int
     public let base: Double
     public let end: Double
-    public var diff: Double { end - base }
-    public var growth: Double { (base != 0 && !base.isNaN) ? (end - base) / base : .nan }
+    public var diff: Double { Calculator.difference(end, base) }
+    public var growth: Double { (base != 0 && !base.isNaN) ? diff / base : .nan }
 }
 
 /// Kết quả tính cho một kỳ, một phạm vi (toàn chi nhánh hoặc một cán bộ).
@@ -60,6 +60,13 @@ public struct CasaReport: Sendable {
 }
 
 public enum Calculator {
+    /// Chênh lệch, bỏ sai số dấu phẩy động (0,1 + 0,2 − 0,3) để khách hàng không đổi không bị tính là tăng/giảm.
+    /// Giống `dif` của web.
+    public static func difference(_ a: Double, _ b: Double) -> Double {
+        let d = a - b
+        return abs(d) < 1e-9 ? 0 : d
+    }
+
     /// Tính báo cáo – đối chiếu 1:1 với hàm `compute` của bản web.
     /// - Parameters:
     ///   - period: kỳ cần tính

@@ -10,10 +10,23 @@ struct SharedFile: Identifiable {
     static func write(_ data: Data, name: String) throws -> SharedFile {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("share", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        cleanup(dir, olderThan: 3600)
         let url = dir.appendingPathComponent(name)
         try? FileManager.default.removeItem(at: url)
         try data.write(to: url, options: .atomic)
         return SharedFile(url: url)
+    }
+
+    /// Xoá file xuất của các lần trước (có số liệu khách hàng) để không nằm lại trong máy.
+    static func cleanup(_ dir: URL? = nil, olderThan seconds: TimeInterval = 0) {
+        let fm = FileManager.default
+        let dir = dir ?? fm.temporaryDirectory.appendingPathComponent("share", isDirectory: true)
+        guard let files = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey]) else { return }
+        let limit = Date().addingTimeInterval(-seconds)
+        for f in files {
+            let m = (try? f.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            if m <= limit { try? fm.removeItem(at: f) }
+        }
     }
 
     /// Đọc file người dùng chọn từ app Tệp (có quyền truy cập tạm thời).
@@ -199,7 +212,7 @@ struct PosterView: View {
             }
             .padding(60)
 
-            Text(isBranch ? "Top 5 chuyên viên theo CASA cuối kỳ" : "Top 5 khách hàng có số dư lớn nhất")
+            Text(isBranch ? "Top 5 chuyên viên theo CASA cuối kỳ" : "Top 5 khách hàng biến động")
                 .font(.system(size: 34, weight: .bold)).foregroundStyle(brand)
                 .padding(.horizontal, 60)
             VStack(spacing: 18) {
@@ -212,7 +225,7 @@ struct PosterView: View {
                             .foregroundStyle(.white)
                         Text(row.0).font(.system(size: 32)).foregroundStyle(ink).lineLimit(1)
                         Spacer()
-                        Text(row.1).font(.system(size: 32, weight: .bold).monospacedDigit()).foregroundStyle(ink)
+                        Text(row.1).font(.system(size: 32, weight: .bold).monospacedDigit()).foregroundStyle(row.2)
                     }
                 }
             }
@@ -226,11 +239,15 @@ struct PosterView: View {
         .background(Color.white)
     }
 
-    private var rankRows: [(String, String)] {
+    /// Giống poster bản web: toàn chi nhánh = top 5 chuyên viên theo CASA cuối kỳ;
+    /// một chuyên viên = top 5 khách hàng biến động (xanh tăng, đỏ giảm).
+    private var rankRows: [(String, String, Color)] {
         if isBranch {
-            return Calculator.ranking(report.staff).prefix(5).map { (name($0.mis), Fmt.money($0.end)) }
+            return Calculator.ranking(report.staff).prefix(5).map { (name($0.mis), Fmt.money($0.end), ink) }
         }
-        return Calculator.topBalances(report.customers, limit: 5).map { ($0.name.isEmpty ? $0.cif : $0.name, Fmt.money($0.end)) }
+        return Calculator.topMovers(report.customers, limit: 5).map {
+            ($0.name.isEmpty ? $0.cif : $0.name, Fmt.signed($0.diff), $0.diff >= 0 ? up : down)
+        }
     }
 
     private func posterBox(_ label: String, _ value: String, _ color: Color) -> some View {
@@ -369,12 +386,29 @@ private final class PDFWriter {
         y += rows * 52 + 8
     }
 
+    /// Cột số (căn phải): mọi ô có chữ đều là số / phần trăm / "—". Cột chữ (tên, CIF, chuyên viên) căn trái.
+    static func numericColumns(_ rows: [[String]], count: Int) -> Set<Int> {
+        Set((1..<max(count, 1)).filter { i in
+            let cells = rows.compactMap { i < $0.count ? $0[i] : nil }.filter { !$0.isEmpty }
+            return !cells.isEmpty && cells.allSatisfy(isNumberText)
+        })
+    }
+
+    static func isNumberText(_ s: String) -> Bool {
+        if s == "—" { return true }
+        var t = Substring(s)
+        if t.first == "+" || t.first == "-" { t = t.dropFirst() }
+        if t.last == "%" { t = t.dropLast() }
+        return !t.isEmpty && t.allSatisfy { $0.isASCII && ($0.isNumber || $0 == "." || $0 == ",") }
+    }
+
     func table(_ heading: String, headers: [String], widths: [CGFloat], rows: [([String], Double)]) {
+        let numeric = Self.numericColumns(rows.map(\.0), count: headers.count)
         let rowH: CGFloat = 18
         ensure(40 + rowH * 2)
         draw(heading, x: margin, y: y, size: 12, bold: true, color: brand)
         y += 20
-        tableHeader(headers, widths: widths, rowH: rowH)
+        tableHeader(headers, widths: widths, rowH: rowH, numeric: numeric)
         if rows.isEmpty {
             draw("Không có dữ liệu.", x: margin + 3, y: y + 3, size: 9, color: mute)
             y += rowH
@@ -383,14 +417,14 @@ private final class PDFWriter {
             if y + rowH > bottomLimit {
                 footer()
                 newPage()
-                tableHeader(headers, widths: widths, rowH: rowH)
+                tableHeader(headers, widths: widths, rowH: rowH, numeric: numeric)
             }
             var x = margin
             for (i, c) in cells.enumerated() {
                 let cw = contentWidth * widths[i]
                 let isLast = i == cells.count - 1
                 draw(c, x: x + 3, y: y + 3, size: 9, bold: isLast, color: isLast ? trendColor(trend) : ink,
-                     width: cw - 6, right: i > 1 && i >= cells.count - 3)
+                     width: cw - 6, right: numeric.contains(i))
                 x += cw
             }
             line.setFill()
@@ -400,11 +434,11 @@ private final class PDFWriter {
         y += 14
     }
 
-    private func tableHeader(_ headers: [String], widths: [CGFloat], rowH: CGFloat) {
+    private func tableHeader(_ headers: [String], widths: [CGFloat], rowH: CGFloat, numeric: Set<Int>) {
         var x = margin
         for (i, h) in headers.enumerated() {
             let cw = contentWidth * widths[i]
-            draw(h, x: x + 3, y: y + 3, size: 8, bold: true, color: mute, width: cw - 6, right: i > 1 && i >= headers.count - 3)
+            draw(h, x: x + 3, y: y + 3, size: 8, bold: true, color: mute, width: cw - 6, right: numeric.contains(i))
             x += cw
         }
         y += rowH

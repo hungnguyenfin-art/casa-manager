@@ -102,7 +102,7 @@ struct OverviewView: View {
                 VStack(alignment: .leading, spacing: Theme.Space.m) {
                     Text("Tăng giảm CASA theo chuyên viên").font(Typo.section)
                     Text("CK − \(r.baseShort), triệu đồng").font(.caption).foregroundStyle(.secondary)
-                    DiffChart(items: r.staff.stableSorted { $0.diff > $1.diff }.map { (Fmt.shortName(store.name($0.mis)), $0.diff) })
+                    DiffChart(items: r.staff.stableSorted { $0.diff > $1.diff }.map { .init(id: $0.mis, label: Fmt.shortName(store.name($0.mis)), value: $0.diff) })
                 }
                 .card()
             }
@@ -174,13 +174,19 @@ struct BaseEndChart: View {
         Chart {
             ForEach(staff) { s in
                 if s.base.isFinite {
-                    BarMark(x: .value("Triệu đồng", s.base), y: .value("Cán bộ", name(s.mis)))
+                    BarMark(x: .value("Triệu đồng", s.base), y: .value("Cán bộ", s.mis))
                         .foregroundStyle(by: .value("Loại", baseLabel))
                         .position(by: .value("Loại", baseLabel))
                 }
-                BarMark(x: .value("Triệu đồng", s.end), y: .value("Cán bộ", name(s.mis)))
+                BarMark(x: .value("Triệu đồng", s.end), y: .value("Cán bộ", s.mis))
                     .foregroundStyle(by: .value("Loại", "CASA cuối kỳ"))
                     .position(by: .value("Loại", "CASA cuối kỳ"))
+            }
+        }
+        // Trục dọc theo MISCODE (không trùng) rồi hiện họ tên – 2 cán bộ trùng tên không bị gộp cột.
+        .chartYAxis {
+            AxisMarks { v in
+                AxisValueLabel { Text(v.as(String.self).map(name) ?? "") }
             }
         }
         .chartForegroundStyleScale([baseLabel: Theme.brandLight, "CASA cuối kỳ": Theme.brand])
@@ -191,22 +197,30 @@ struct BaseEndChart: View {
 }
 
 /// Biểu đồ tăng (xanh) / giảm (đỏ).
+/// `id` (MISCODE / mã KH) làm trục dọc để 2 người trùng tên không bị gộp; `label` là chữ hiện ra.
 struct DiffChart: View {
-    let items: [(String, Double)]
+    struct Item { let id: String; let label: String; let value: Double }
+    let items: [Item]
 
     var body: some View {
-        let finite = items.filter { $0.1.isFinite }
+        let finite = items.filter { $0.value.isFinite }
+        let labels = Dictionary(finite.map { ($0.id, $0.label) }, uniquingKeysWith: { a, _ in a })
         Chart {
-            ForEach(Array(finite.enumerated()), id: \.offset) { _, item in
-                BarMark(x: .value("Biến động", item.1), y: .value("Tên", item.0))
-                    .foregroundStyle(item.1 >= 0 ? Theme.up : Theme.down)
-                    .annotation(position: item.1 >= 0 ? .trailing : .leading) {
-                        Text(Fmt.signed(item.1))
+            ForEach(finite, id: \.id) { item in
+                BarMark(x: .value("Biến động", item.value), y: .value("Tên", item.id))
+                    .foregroundStyle(item.value >= 0 ? Theme.up : Theme.down)
+                    .annotation(position: item.value >= 0 ? .trailing : .leading) {
+                        Text(Fmt.signed(item.value))
                             .font(.caption2.monospacedDigit())
-                            .foregroundStyle(Theme.trend(item.1))
+                            .foregroundStyle(Theme.trend(item.value))
                     }
             }
             RuleMark(x: .value("Mốc", 0)).foregroundStyle(.secondary)
+        }
+        .chartYAxis {
+            AxisMarks { v in
+                AxisValueLabel { Text(v.as(String.self).flatMap { labels[$0] } ?? "") }
+            }
         }
         .frame(height: CGFloat(max(finite.count, 1)) * 30 + 24)
         .accessibilityLabel("Biểu đồ tăng giảm CASA")

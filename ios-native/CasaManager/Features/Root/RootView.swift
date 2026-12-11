@@ -25,7 +25,10 @@ struct RootView: View {
                     .transition(.opacity)
             }
         }
-        .task { await session.restore() }
+        .task {
+            await session.restore()
+            await lock.afterLaunch(hasSession: session.store != nil)
+        }
         .onChange(of: phase) { _, newPhase in
             lock.handle(phase: newPhase, hasSession: session.store != nil)
         }
@@ -35,6 +38,8 @@ struct RootView: View {
 /// Màn che khi khoá app hoặc khi app đang ở trình chuyển app.
 struct LockView: View {
     @Environment(AppLock.self) private var lock
+    @Environment(SessionController.self) private var session
+    @State private var confirmSignOut = false
 
     var body: some View {
         VStack(spacing: Theme.Space.l) {
@@ -56,7 +61,24 @@ struct LockView: View {
                 if let err = lock.lastError {
                     Text(err).font(.footnote).foregroundStyle(.white.opacity(0.85))
                 }
+                // Lỗi sinh trắc học hoặc muốn đổi tài khoản: đăng xuất (phải đăng nhập lại bằng mật khẩu).
+                Button("Đăng xuất") { confirmSignOut = true }
+                    .font(.callout)
+                    .foregroundStyle(.white.opacity(0.9))
+                    .padding(.top, Theme.Space.s)
             }
+        }
+        .confirmationDialog("Đăng xuất khỏi CASA Manager?", isPresented: $confirmSignOut, titleVisibility: .visible) {
+            Button("Đăng xuất", role: .destructive) {
+                Task {
+                    await session.signOut()
+                    SharedFile.cleanup()
+                    lock.reset()
+                }
+            }
+            Button("Huỷ", role: .cancel) {}
+        } message: {
+            Text("Bạn sẽ cần email và mật khẩu để đăng nhập lại.")
         }
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

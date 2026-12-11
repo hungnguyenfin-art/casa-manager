@@ -38,8 +38,8 @@ public enum NumberParser {
     public static func parse(_ raw: String) -> Double {
         var s = TextNorm.trim(raw)
         s = String(s.unicodeScalars.filter { !CharacterSet.whitespacesAndNewlines.contains($0) })
-        s = s.replacingOccurrences(of: "vnd", with: "", options: .caseInsensitive)
-        s = s.replacingOccurrences(of: "đ", with: "").replacingOccurrences(of: "Đ", with: "")
+        // "VNĐ" phải bỏ trước "đ", nếu không sẽ còn sót "VN"
+        for unit in ["vnđ", "vnd", "đ"] { s = s.replacingOccurrences(of: unit, with: "", options: .caseInsensitive) }
         if s.isEmpty || s == "-" { return .nan }
         var neg = false
         if s.count >= 2, s.hasPrefix("("), s.hasSuffix(")") {
@@ -49,25 +49,35 @@ public enum NumberParser {
         let lc = s.lastIndex(of: ",")
         let ld = s.lastIndex(of: ".")
         if let lc, let ld {
-            if lc > ld {
-                s = s.replacingOccurrences(of: ".", with: "")
-                if let i = s.firstIndex(of: ",") { s.replaceSubrange(i...i, with: ".") }
-            } else {
-                s = s.replacingOccurrences(of: ",", with: "")
-            }
+            let th: Character = lc > ld ? "." : ","
+            let di = max(lc, ld)
+            let ip = String(s[..<di])
+            guard thousandGroups(ip, th) else { return .nan }
+            s = ip.split(separator: th, omittingEmptySubsequences: false).joined() + "." + s[s.index(after: di)...]
         } else if lc != nil {
             let p = s.split(separator: ",", omittingEmptySubsequences: false)
             if p.count > 2 || p.last?.count == 3 {
-                s = s.replacingOccurrences(of: ",", with: "")
+                guard thousandGroups(s, ",") else { return .nan }
+                s = p.joined()
             } else if let i = s.firstIndex(of: ",") {
                 s.replaceSubrange(i...i, with: ".")
             }
         } else if ld != nil {
             let p = s.split(separator: ".", omittingEmptySubsequences: false)
-            if p.count > 2 || p.last?.count == 3 { s = s.replacingOccurrences(of: ".", with: "") }
+            if p.count > 2 || p.last?.count == 3 {
+                guard thousandGroups(s, ".") else { return .nan }
+                s = p.joined()
+            }
         }
         guard isPlainNumber(s), let n = Double(s) else { return .nan }
         return neg ? -n : n
+    }
+
+    /// Nhóm hàng nghìn hợp lệ: nhóm đầu 1–3 chữ số (có thể có dấu -), các nhóm sau đúng 3 chữ số.
+    static func thousandGroups(_ x: String, _ sep: Character) -> Bool {
+        let p = x.split(separator: sep, omittingEmptySubsequences: false)
+        let head = p[0].hasPrefix("-") ? p[0].dropFirst() : p[0]
+        return (1...3).contains(head.count) && p.dropFirst().allSatisfy { $0.count == 3 }
     }
 
     /// Tương đương regex `^-?\d*\.?\d+$`.

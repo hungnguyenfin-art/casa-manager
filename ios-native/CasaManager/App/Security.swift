@@ -56,6 +56,14 @@ final class AppLock {
 
     init() {
         enabledStorage = UserDefaults.standard.object(forKey: Self.key) as? Bool ?? true
+        // Mở app từ trạng thái tắt hẳn: khoá sẵn (chưa hiện số liệu) cho tới khi biết có phiên đăng nhập hay không.
+        isLocked = enabledStorage && LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
+    }
+
+    /// Gọi sau khi khôi phục phiên lúc mở app: có phiên thì đòi Face ID ngay, không có thì bỏ khoá.
+    func afterLaunch(hasSession: Bool) async {
+        guard hasSession else { reset(); return }
+        if isLocked { await unlock() }
     }
 
     /// Máy có đặt mật mã / sinh trắc học không. Không có thì không thể khoá.
@@ -83,7 +91,7 @@ final class AppLock {
             isCovered = hasSession
         case .active:
             isCovered = false
-            if isLocked { Task { await unlock() } }
+            if isLocked && hasSession { Task { await unlock() } }
         @unknown default:
             break
         }

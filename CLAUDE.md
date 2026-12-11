@@ -6,6 +6,7 @@
 
 ## Nguồn code
 - **Sửa ở `claude-artifact/index.html`** (bản gốc), rồi chạy `python3 scripts/build_www.py` để cập nhật `www/index.html`. Không sửa tay `www/index.html`.
+- SQL hiển thị ở màn "Nhân viên & Supabase" của bản web được `scripts/sync_sql.py` chép từ `supabase/schema.sql` + `supabase/migrations/*` (build_www.py tự gọi). Không sửa tay khối `<script id="sql">`.
 - Sửa bản Claude thì cập nhật cả artifact trên Claude lẫn file trong repo.
 
 ## App iOS native (`ios-native/`)
@@ -21,7 +22,7 @@
 - Số tài khoản = **TK KH có liên quan**; trùng CIF + số tài khoản thì không cộng.
 - **Mỗi file = một bản số liệu theo NGÀY BÁO CÁO, xác nhận bằng câu "Đến ngày …"**: quét mọi ô chữ của mọi trang tính (không phân biệt dấu/hoa thường), lấy ngày ngay sau cụm "đến ngày" hoặc ở ô có dữ liệu kế bên phải (dd/mm/yyyy, "30 tháng 11 năm 2026", 30-NOV-26, số ngày Excel…); nhiều câu khác ngày thì dùng câu đầu tiên và cảnh báo; cột 5 khác ngày thì cảnh báo. Logic: web `findReportDate`, iOS `ReportDate.find`. **Không có câu "Đến ngày" thì mới dùng ngày ở cột 5 (cột E), kèm cảnh báo** (mã `YYYY-MM-DD`; ngày lặp lại trên mọi dòng; nhận số ngày Excel, dd/mm/yyyy, dd/mm/yy, yyyy-mm-dd, yyyymmdd, dd-MON-yy(yy); nhiều ngày thì lấy ngày xuất hiện nhiều nhất và cảnh báo; không có ngày thì chặn nhập). Các bản ngày khác trong tháng giữ nguyên; cùng ngày thì thay bản cũ (hỏi xác nhận). Dữ liệu cũ mã `YYYY-MM` = bản cả tháng.
 - **Báo cáo chuyên viên so sánh 3 kỳ**: cột "CASA ngày dd/mm/yyyy" của bản kỳ trước (thay nhãn "CASA kỳ trước"; bản cả tháng cũ hiện "CASA CK mm/yyyy"), thêm cột kỳ thứ 3 = file tải lên ngay trước kỳ trước (chỉ hiện khi có dữ liệu thật; khách hàng không có ở kỳ đó hiện "—"), rồi CASA CK (ghi ngày) và biến động (CK − kỳ trước). Web `casaLbl`, iOS `PeriodID.casaLabel` + `CasaStore.earlierSnapshot`.
-- Báo cáo theo **tháng**, dùng **bản mới nhất** trong tháng. Biến động = CK bản này − CK của **file tải lên ngay trước đó** (bản có ngày báo cáo liền trước, có thể cùng tháng; web `prevSnap`/`prevOf`, iOS `PeriodID.base(forMonth:)`/`before`) (kỳ cũ có CASA bình quân thì dùng bình quân).
+- Báo cáo theo **tháng**, dùng **bản mới nhất** trong tháng. Biến động = CK bản này − CK của **file tải lên ngay trước đó** (bản có ngày báo cáo liền trước, có thể cùng tháng; web `prevSnap`/`prevOf`, iOS `PeriodID.base(forMonth:)`/`before`) (kỳ cũ có CASA bình quân thì dùng bình quân). **Bản số liệu thật không bao giờ lấy bản DEMO làm kỳ trước** (và ngược lại); app nối Supabase thật không cho nạp DEMO.
 - Không thay đổi số liệu nguồn; hiển thị triệu đồng, 2 chữ số thập phân; Excel sheet “Cán bộ bán hàng”: top 10 KH số dư lớn nhất gộp 1 cột, tỷ đồng.
 - Không đưa dữ liệu khách hàng thật vào repo hay dữ liệu demo.
 

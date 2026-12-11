@@ -5,6 +5,7 @@ struct LoginView: View {
     @Environment(SessionController.self) private var session
     @State private var email = ""
     @State private var password = ""
+    @State private var showPassword = false
     @State private var busy = false
     @State private var error: String?
     @FocusState private var focus: Field?
@@ -61,15 +62,24 @@ struct LoginView: View {
                 .submitLabel(.next)
                 .focused($focus, equals: .email)
                 .onSubmit { focus = .password }
-                .padding(Theme.Space.m)
-                .background(Theme.card, in: RoundedRectangle(cornerRadius: 12))
-            SecureField("Mật khẩu", text: $password)
+                .inputField(icon: "envelope", focused: focus == .email)
+            HStack(spacing: Theme.Space.s) {
+                Group {
+                    if showPassword { TextField("Mật khẩu", text: $password) } else { SecureField("Mật khẩu", text: $password) }
+                }
                 .textContentType(.password)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
                 .submitLabel(.go)
                 .focused($focus, equals: .password)
                 .onSubmit { Task { await signIn() } }
-                .padding(Theme.Space.m)
-                .background(Theme.card, in: RoundedRectangle(cornerRadius: 12))
+                Button { showPassword.toggle() } label: {
+                    Image(systemName: showPassword ? "eye.slash" : "eye").foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu")
+            }
+            .inputField(icon: "lock", focused: focus == .password)
             Button {
                 Task { await signIn() }
             } label: {
@@ -125,5 +135,20 @@ struct LoginView: View {
         } catch {
             self.error = error.localizedDescription
         }
+    }
+}
+
+private extension View {
+    /// Ô nhập có nền khác thẻ và viền rõ, để không "tàng hình" trên nền trắng.
+    func inputField(icon: String, focused: Bool) -> some View {
+        HStack(spacing: Theme.Space.s) {
+            Image(systemName: icon).foregroundStyle(.secondary).frame(width: 20)
+                .accessibilityHidden(true)
+            self
+        }
+        .padding(Theme.Space.m)
+        .background(Theme.background, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12)
+            .strokeBorder(focused ? Theme.brand : Color.primary.opacity(0.15), lineWidth: focused ? 1.5 : 1))
     }
 }

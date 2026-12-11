@@ -20,7 +20,7 @@
 <details><summary>Làm sao để có tài khoản?</summary><p>Tài khoản do quản trị viên của đơn vị tạo. Liên hệ quản trị viên chi nhánh để được cấp.</p></details>
 <details><summary>File báo cáo cần những cột nào?</summary><p>MISCODE cán bộ (AC1_SEGMT), mã khách hàng (CIF), trường GL và số tiền nguyên tệ. Tên cán bộ (AC1_SEGMT_DESC) và số tài khoản (TK KH có liên quan) nên có để đối chiếu. Chỉ dòng có GL 421100000 (tài khoản thanh toán) được tính.</p></details>
 <details><summary>Vì sao một số dòng bị loại khi nhập?</summary><p>Dòng có MISCODE không có trong danh mục, thiếu CIF, số tiền không đọc được hoặc trùng tài khoản sẽ không được nhập. Màn hình xem trước ghi rõ lý do từng dòng.</p></details>
-<details><summary>Biến động được tính thế nào?</summary><p>CASA cuối kỳ tháng này trừ CASA cuối kỳ của tháng gần nhất trước đó có trong lịch sử. Tháng đầu tiên chưa có số biến động.</p></details>
+<details><summary>Biến động được tính thế nào?</summary><p>Mỗi file là một bản số liệu theo ngày báo cáo (câu “Đến ngày …” trong file; không có thì lấy ngày ở cột 5). Báo cáo tháng dùng bản mới nhất trong tháng; biến động = CASA cuối kỳ của bản đó trừ CASA của file tải lên ngay trước đó. Bản đầu tiên chưa có số biến động. Số liệu DEMO không bao giờ được dùng làm mốc so sánh cho số liệu thật.</p></details>
 </main>
 <footer><div class="in"><a href="chinh-sach-rieng-tu.html">Quyền riêng tư</a><a href="dieu-khoan.html">Điều khoản</a><a href="ho-tro.html">Hỗ trợ</a> · Liên hệ: <a href="#" data-mail></a></div></footer>
 <script src="site.js"></script>

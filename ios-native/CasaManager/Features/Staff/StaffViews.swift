@@ -127,7 +127,7 @@ struct StaffDetailView: View {
             let top = Calculator.topMovers(r.customers)
             if !top.isEmpty {
                 Section("10 khách hàng biến động lớn nhất trong tháng") {
-                    DiffChart(items: top.map { ($0.name.isEmpty ? $0.cif : $0.name, $0.diff) })
+                    DiffChart(items: top.map { .init(id: $0.id, label: $0.name.isEmpty ? $0.cif : $0.name, value: $0.diff) })
                         .padding(.vertical, 6)
                 }
             }

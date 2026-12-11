@@ -18,11 +18,11 @@ public enum DataDate {
     }
 
     /// Ngày xuất hiện nhiều nhất ở cột 5 (bằng nhau thì lấy ngày sau). `nil` nếu cột không có ngày nào.
-    public static func find(in rows: SheetRows) -> Found? {
+    public static func find(in rows: SheetRows, date1904: Bool = false) -> Found? {
         var count: [String: Int] = [:]
         var first: [String: Int] = [:]
         for (i, r) in rows.enumerated() where r.count > column {
-            guard let d = parse(r[column]) else { continue }
+            guard let d = parse(r[column], date1904: date1904) else { continue }
             count[d, default: 0] += 1
             if first[d] == nil { first[d] = i }
         }
@@ -33,21 +33,21 @@ public enum DataDate {
                      others: list.dropFirst().map(\.key).sorted())
     }
 
-    public static func parse(_ cell: CellValue) -> String? {
+    public static func parse(_ cell: CellValue, date1904: Bool = false) -> String? {
         switch cell {
         case .empty: return nil
-        case .number(let v): return parse(number: v)
+        case .number(let v): return parse(number: v, date1904: date1904)
         case .text(let s): return parse(text: s)
         }
     }
 
-    static func parse(number v: Double) -> String? {
+    static func parse(number v: Double, date1904: Bool = false) -> String? {
         guard v.isFinite else { return nil }
         if v == v.rounded(), v >= 20000101, v <= 21001231 {
             let n = Int(v)
             return ymd(n / 10000, (n / 100) % 100, n % 100)
         }
-        if v >= 20000 && v < 80000 { return serial(v) }
+        if v >= 20000 && v < 80000 { return serial(v + (date1904 ? 1462 : 0)) }
         return nil
     }
 
@@ -196,8 +196,19 @@ public enum ReportDate {
         return DataDate.parse(text: String(tok))
     }
 
-    public static func find(in sheets: [Sheet]) -> Found? {
-        var hits: [(id: String, cell: String, text: String)] = []
+    /// `headerRow`: dòng tiêu đề bảng của trang đầu. Câu "đến ngày" nằm trong dòng dữ liệu khách hàng
+    /// (vd ghi chú "thu phí đến ngày …") chỉ được dùng khi không còn câu nào khác. Giống web.
+    public static func find(in sheets: [Sheet], headerRow: Int = -1, date1904: Bool = false) -> Found? {
+        var hits: [(id: String, cell: String, text: String, inData: Bool)] = []
+        func cellDate(_ v: CellValue?) -> String? {
+            guard let v else { return nil }
+            switch v {
+            case .empty: return nil
+            case .text(let t) where t.isEmpty: return nil
+            case .text(let t): return DataDate.parse(v) ?? dateInText(fold(t))
+            default: return DataDate.parse(v, date1904: date1904)
+            }
+        }
         for (si, sh) in sheets.enumerated() {
             for (i, r) in sh.rows.enumerated() {
                 for (j, c) in r.enumerated() {
@@ -209,20 +220,24 @@ public enum ReportDate {
                         for v in r.dropFirst(j + 1) {
                             if case .empty = v { continue }
                             if case .text(let t) = v, t.isEmpty { continue }
-                            d = DataDate.parse(v)
-                            if d == nil, case .text(let t) = v { d = dateInText(fold(t)) }
+                            d = cellDate(v)
                             break
                         }
                     }
+                    // Tiêu đề 2 dòng: ngày ở ô ngay dưới
+                    if d == nil, i + 1 < sh.rows.count, j < sh.rows[i + 1].count { d = cellDate(sh.rows[i + 1][j]) }
                     if let d {
                         hits.append((d, (si > 0 ? sh.name + "!" : "") + columnName(j) + "\(i + 1)",
-                                     String(s.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))))
+                                     String(s.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80)),
+                                     si == 0 && headerRow >= 0 && i > headerRow))
                     }
                 }
             }
         }
-        guard let h = hits.first else { return nil }
+        let preferred = hits.filter { !$0.inData }
+        let group = preferred.isEmpty ? hits : preferred
+        guard let h = group.first else { return nil }
         return Found(id: h.id, cell: h.cell, text: h.text,
-                     others: Array(Set(hits.map(\.id)).subtracting([h.id])).sorted())
+                     others: Array(Set(group.map(\.id)).subtracting([h.id])).sorted())
     }
 }

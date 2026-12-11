@@ -11,6 +11,8 @@ from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parent.parent
+import subprocess
+subprocess.run([sys.executable, str(ROOT / "scripts" / "sync_sql.py")], check=True)
 src = (ROOT / "claude-artifact" / "index.html").read_text(encoding="utf-8")
 
 CDN = {

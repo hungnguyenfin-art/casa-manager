@@ -199,7 +199,10 @@ final class SessionTests: XCTestCase {
             let path = req.url!.path
             if path.hasSuffix("/auth/v1/token") { return (200, self.tokenBody()) }
             if path.hasSuffix("/rest/v1/user_roles") { return (200, [["role": "STAFF", "miscode": "D01800420"]]) }
-            if path.hasSuffix("/rest/v1/employees") { return (200, [["miscode": "D01800420", "full_name": "Hàn Đức Vũ"]]) }
+            if path.hasSuffix("/rest/v1/employees") {
+                return (200, [["miscode": "D01800420", "full_name": "Hàn Đức Vũ", "active": true],
+                              ["miscode": "D09999999", "full_name": "Cán Bộ Đã Nghỉ", "active": false]])
+            }
             if path.hasSuffix("/rest/v1/reporting_periods") {
                 return (200, [["id": "2026-12", "source_file": "t12.xlsx", "source_unit": "dong", "is_demo": false,
                                "has_avg": false, "excluded_rows": 2, "imported_at": "2026-12-10T08:05:09.123+00:00"]])
@@ -209,7 +212,10 @@ final class SessionTests: XCTestCase {
                                "account_no": "A1", "product_type": NSNull(), "gl_code": "421100000",
                                "casa_avg": NSNull(), "casa_end": 4e8]])
             }
-            if path.hasSuffix("/rest/v1/audit_logs") { return (200, [[String: Any]]()) }
+            if path.hasSuffix("/rest/v1/audit_logs") {
+                return (200, [["action": "Nhập kỳ", "detail": ["role": "ADMIN", "rows": 250, "demo": false], "created_at": "2026-12-10T08:05:09+00:00"],
+                              ["action": "Đăng nhập", "detail": NSNull(), "created_at": "2026-12-10T08:00:00+00:00"]])
+            }
             return (404, ["message": "không có"])
         }
         let storage = MemorySessionStorage()
@@ -222,6 +228,10 @@ final class SessionTests: XCTestCase {
         XCTAssertFalse(store.isDemoMode)
         XCTAssertEqual(store.periods.first?.rows.first?.end, 4e8)
         XCTAssertEqual(store.report()?.totals.end, 400)
+        XCTAssertEqual(store.employees.map(\.mis), ["D01800420"], "chỉ cán bộ đang hoạt động trong danh mục")
+        XCTAssertEqual(store.name("D09999999"), "Cán Bộ Đã Nghỉ", "kỳ cũ vẫn hiện tên cán bộ đã nghỉ")
+        XCTAssertEqual(store.audit.count, 2, "detail có số/boolean không làm mất nhật ký")
+        XCTAssertEqual(store.audit.last?.role, "ADMIN")
         XCTAssertEqual(storage.session?.accessToken, "AT", "phiên được lưu để mở lại app")
         XCTAssertEqual(session.email, "chinh@example.com")
 
@@ -332,5 +342,69 @@ final class ThreePeriodTests: XCTestCase {
         let ps2 = [oct, nov, dec5, dec]
         XCTAssertEqual(PeriodID.base(forMonth: "2026-12", of: ps2)?.id, "2026-12-05")
         XCTAssertEqual(PeriodID.before("2026-12-05", of: ps2)?.id, "2026-11-30")
+    }
+}
+
+final class DemoIsolationTests: XCTestCase {
+    private func p(_ id: String, demo: Bool) -> Period {
+        Period(id: id, unit: .dong, fileName: "", importedAt: "", isDemo: demo, hasAvg: false, excluded: 0,
+               rows: [CasaRow(mis: "D1", cif: "C1", gl: "421100000", end: 1)])
+    }
+
+    func testRealDataNeverComparedWithDemo() {
+        let ps = [p("2026-10", demo: true), p("2026-11", demo: true), p("2026-11-30", demo: false), p("2026-12-05", demo: false)]
+        XCTAssertNil(PeriodID.base(forMonth: "2026-11", of: ps), "bản thật đầu tiên không lấy bản DEMO làm kỳ trước")
+        XCTAssertEqual(PeriodID.base(forMonth: "2026-12", of: ps)?.id, "2026-11-30")
+        XCTAssertEqual(PeriodID.before(ps[1], of: ps)?.id, "2026-10", "DEMO vẫn so với DEMO")
+    }
+
+    @MainActor
+    func testCannotLoadDemoIntoSupabase() async throws {
+        let repo = try LocalRepository(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let store = CasaStore(repository: repo, role: .admin, myMis: nil, isDemoMode: false)
+        do { _ = try await store.loadDemo(); XCTFail("phải chặn") } catch {}
+    }
+}
+
+final class RefreshTests: XCTestCase {
+    let config = SupabaseConfig(url: URL(string: "https://demo-project.supabase.co")!, anonKey: "sb_publishable_test")
+    let expired = AuthSession(accessToken: "OLD", refreshToken: "RT1", expiresAt: Date().addingTimeInterval(-10), userID: "u", email: "e")
+
+    func testConcurrentRefreshUsesOneRequest() async throws {
+        let lock = NSLock(); var calls = 0
+        let t = MockTransport { req in
+            if req.url!.path.hasSuffix("/auth/v1/token") {
+                let n: Int = lock.withLock { calls += 1; return calls }
+                // Token xoay vòng: lần gửi thứ 2 với RT1 sẽ bị từ chối
+                if n > 1 { return (400, ["error": "invalid_grant", "error_description": "Refresh Token Already Used"]) }
+                Thread.sleep(forTimeInterval: 0.05)
+                return (200, ["access_token": "NEW", "refresh_token": "RT2", "expires_in": 3600, "user": ["id": "u", "email": "e"]])
+            }
+            return (200, [Any]())
+        }
+        let c = SupabaseClient(config: config, transport: t, storage: MemorySessionStorage(expired))
+        try await withThrowingTaskGroup(of: Void.self) { g in
+            for _ in 0..<5 { g.addTask { try await c.refreshIfNeeded() } }
+            try await g.waitForAll()
+        }
+        XCTAssertEqual(calls, 1, "5 yêu cầu cùng lúc chỉ làm mới 1 lần")
+        XCTAssertEqual(c.session?.accessToken, "NEW")
+    }
+
+    func testNetworkErrorKeepsSession() async {
+        struct Offline: Error {}
+        final class Down: HTTPTransport, @unchecked Sendable {
+            func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) { throw Offline() }
+        }
+        let c = SupabaseClient(config: config, transport: Down(), storage: MemorySessionStorage(expired))
+        do { try await c.refreshIfNeeded(); XCTFail() } catch {}
+        XCTAssertNotNil(c.session, "mất mạng không làm văng đăng nhập")
+    }
+
+    func testRejectedRefreshSignsOut() async {
+        let t = MockTransport { _ in (400, ["error": "invalid_grant"]) }
+        let c = SupabaseClient(config: config, transport: t, storage: MemorySessionStorage(expired))
+        do { try await c.refreshIfNeeded(); XCTFail() } catch {}
+        XCTAssertNil(c.session)
     }
 }

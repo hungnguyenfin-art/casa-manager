@@ -1,8 +1,8 @@
 const W=require('./web.js');const out={};
-const nums=["1.234.567","1,234,567","1.234,56","1,234.56","1234,5","12,345","(1.000)","-2.5","abc","","1 000 000 đ","12.5","1.000.000,25","0,5"];
+const nums=["1.234.567","1,234,567","1.234,56","1,234.56","1234,5","12,345","(1.000)","-2.5","abc","","1 000 000 đ","12.5","1.000.000,25","0,5","VNĐ 500.000","500.000 vnđ","1.2.3","12.34.567","1,2,3","1.23,5","-1.234","(1.234,5)","12345.678,9","1,234,567.89"];
 out.parseNum=nums.map(x=>[x,W.parseNum(x)]);
 out.norm=["Nguyễn Thị Chinh","AC1_SEGMT_DESC","TK KH có liên quan","Số tiền nguyên tệ","ĐÀO THỊ MINH"].map(x=>[x,W.norm(x)]);
-out.fm=[1234567.891,-0.5,0,1e-9,-1234.005,NaN].map(x=>[x,W.fm(x),W.fs(x),W.fp(x)]);
+out.fm=[1234567.891,-0.5,0,1e-9,-1e-9,-0.004,0.004,-1234.005,NaN].map(x=>[x,W.fm(x),W.fs(x),W.fp(x)]);
 const hdrs=[["AC1_SEGMT","ac1_segmt_desc","CIF","Tên KH","TK KH có liên quan","GL","Loại tiền","Số tiền quy đổi","Số tiền nguyên tệ"],["Mã CB","Tên cán bộ","CIF","Tên KH","Số TK","Mã GL","CASA CK"]];
 out.guessMap=hdrs.map(h=>[h,W.guessMap(h)]);
 const aoa=[["BÁO CÁO"],hdrs[0],
@@ -65,6 +65,15 @@ out.findReportDate=[
  rs([["Báo cáo"],["x"]]),
  rs([["A"]],[["Đến ngày 10/12/2026"]]),
  rs([[46356,"đến ngày 2026-12-01T00:00:00"]]),
-].map(a=>[a,W.findReportDate(a)]);
+ rs([["Đến ngày"],["30/11/2026"]]),
+ rs([["Đến ngày",""],["","30/11/2026"]]),
+].map(a=>[a,-1,W.findReportDate(a)]);
+// Câu "đến ngày" trong dòng dữ liệu (dưới tiêu đề, headerRow=2) chỉ dùng khi không có câu nào khác
+out.date1904=[[44891,false],[44891,true],["46356",true]].map(([v,f])=>[v,f,W.parseDateCell(v,f)]);
+out.findReportDate.push(...[
+ [rs([["BÁO CÁO"],["Đến ngày 30/11/2026"],["CIF","Ghi chú"],["C1","Thu phí đến ngày 01/01/2025"]]),2],
+ [rs([["BÁO CÁO"],["x"],["CIF","Ghi chú"],["C1","Thu phí đến ngày 01/01/2025"]]),2],
+ [rs([["CIF","Ghi chú"],["C1","đến ngày 01/01/2025"]],[["Đến ngày 10/12/2026"]]),0],
+].map(([a,h])=>[a,h,W.findReportDate(a,h)]));
 require('fs').writeFileSync('golden.json',JSON.stringify(out,(k,v)=>typeof v==="number"&&!Number.isFinite(v)?"NaN":v,1));
 console.log(JSON.stringify(out.validate.stats),out.demo.map(x=>x.n),out.computeDemo.tot,out.computeNoAvg.tot);
