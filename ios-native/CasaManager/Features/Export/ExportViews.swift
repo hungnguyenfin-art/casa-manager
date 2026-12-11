@@ -50,13 +50,16 @@ struct ExportView: View {
             Form {
                 Section("Báo cáo") {
                     Picker("Kỳ báo cáo", selection: $periodID) {
-                        ForEach(store.periods.reversed()) { Text($0.label + ($0.isDemo ? " (DEMO)" : "")).tag($0.id) }
+                        ForEach(store.months.reversed(), id: \.self) { m in
+                            let snap = store.latest(inMonth: m)
+                            Text(PeriodID.label(m) + " · bản " + PeriodID.dayLabel(snap?.id ?? m) + (snap?.isDemo == true ? " (DEMO)" : "")).tag(m)
+                        }
                     }
                     Picker("Phạm vi", selection: $scope) {
                         Text("Toàn chi nhánh").tag(ReportScope.branch)
                         ForEach(store.employees) { Text($0.name).tag(ReportScope.staff($0.mis)) }
                     }
-                    if store.period(periodID)?.isDemo == true {
+                    if store.latest(inMonth: periodID)?.isDemo == true {
                         MessageBox(text: "Kỳ này là dữ liệu DEMO — mọi file xuất ra đều đóng dấu DEMO.", kind: .warn)
                     }
                 }
@@ -126,14 +129,14 @@ struct ExportView: View {
 
     private func makeExcel() throws -> SharedFile {
         guard let r = report else { throw CasaError.server("Chưa có dữ liệu.") }
-        let data = try ExcelReport.data(report: r, scope: scope, sourceFile: store.period(periodID)?.fileName ?? "", name: store.name)
+        let data = try ExcelReport.data(report: r, scope: scope, sourceFile: store.latest(inMonth: periodID)?.fileName ?? "", name: store.name)
         return try SharedFile.write(data, name: fileName("xlsx", prefix: "CASA"))
     }
 
     private func makePDF() throws -> SharedFile {
         guard let r = report else { throw CasaError.server("Chưa có dữ liệu.") }
         let data = PDFReportBuilder(report: r, title: scopeTitle, isBranch: scope == .branch,
-                                    sourceFile: store.period(periodID)?.fileName ?? "", name: store.name).build()
+                                    sourceFile: store.latest(inMonth: periodID)?.fileName ?? "", name: store.name).build()
         return try SharedFile.write(data, name: fileName("pdf", prefix: "BaoCao_CASA"))
     }
 
@@ -173,7 +176,7 @@ struct PosterView: View {
                     .background(Color(hex: 0xF2A900)).foregroundStyle(Color(hex: 0x2A1A00))
             }
             VStack(alignment: .leading, spacing: 12) {
-                Text("CASA · \(PeriodID.label(report.periodID))").font(.system(size: 30, weight: .medium)).opacity(0.85)
+                Text("CASA · \(PeriodID.label(report.periodID)) · \(PeriodID.dataLabel(report.periodID))").font(.system(size: 30, weight: .medium)).opacity(0.85)
                 Text(isBranch ? "Bức tranh CASA chi nhánh" : title).font(.system(size: 62, weight: .heavy)).lineLimit(2)
             }
             .foregroundStyle(.white)
@@ -260,7 +263,7 @@ struct PDFReportBuilder {
             let w = PDFWriter(ctx: ctx, page: page, isDemo: report.isDemo, footerText: "CASA Manager · Nguồn: \(sourceFile) · Lập lúc \(Clock.nowString())")
             w.newPage()
             w.header(title: "Báo cáo CASA \(PeriodID.label(report.periodID))",
-                     subtitle: "\(title) · Chỉ tính GL 421100000 · Đơn vị: triệu đồng")
+                     subtitle: "\(title) · \(PeriodID.dataLabel(report.periodID).capitalizedFirst) · Chỉ tính GL 421100000 · Đơn vị: triệu đồng")
             let t = report.totals
             w.kpis([
                 ("Số khách hàng", Fmt.int(t.customerCount), 0),
@@ -290,6 +293,11 @@ struct PDFReportBuilder {
             w.footer()
         }
     }
+}
+
+extension String {
+    /// Viết hoa chữ cái đầu: "số liệu ngày…" → "Số liệu ngày…".
+    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }
 
 /// Con trỏ vẽ PDF: giữ vị trí dòng hiện tại và tự sang trang.

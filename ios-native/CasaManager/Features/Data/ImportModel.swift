@@ -9,8 +9,6 @@ final class ImportModel {
     enum Step: Int { case choose, mapping, preview }
 
     var step: Step = .choose
-    var year: Int
-    var month: Int
     var unit: SourceUnit = .dong
     var fileName = ""
     var workbook: Workbook?
@@ -21,14 +19,8 @@ final class ImportModel {
     var result: ValidationResult?
     var statusFilter: RowStatus?
 
-    init(now: Date = Date()) {
-        let id = Clock.currentPeriodID(now)
-        let parts = id.split(separator: "-")
-        year = Int(parts[0]) ?? 2026
-        month = Int(parts[1]) ?? 1
-    }
-
-    var periodID: String { PeriodID.make(year: year, month: month) }
+    /// Ngày báo cáo = ngày tải lên (không sửa được).
+    var periodID: String { Clock.todayID() }
 
     var rows: SheetRows {
         guard let wb = workbook, wb.sheets.indices.contains(sheetIndex) else { return [] }

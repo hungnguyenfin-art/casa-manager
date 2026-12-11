@@ -30,7 +30,7 @@ public enum ExcelReport {
         let head: [[XLSXCell]] = [
             [.text(appTitle + (c.isDemo ? " — DỮ LIỆU DEMO, KHÔNG DÙNG LÀM SỐ LIỆU THẬT" : ""))],
             [.text("Phạm vi"), .text(title)],
-            [.text("Kỳ"), .text(PeriodID.label(c.periodID))],
+            [.text("Kỳ"), .text(PeriodID.label(c.periodID) + " — " + PeriodID.dataLabel(c.periodID))],
             [.text("Đơn vị"), .text("triệu đồng")],
             [],
         ]

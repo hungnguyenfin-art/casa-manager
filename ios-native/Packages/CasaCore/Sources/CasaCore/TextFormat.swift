@@ -106,13 +106,53 @@ public enum Fmt {
     }
 }
 
-/// Mã kỳ "YYYY-MM".
+/// Mã bản số liệu: "YYYY-MM-DD" (ngày tải lên) hoặc "YYYY-MM" (dữ liệu cũ, bản cả tháng).
+/// Báo cáo theo tháng dùng bản mới nhất trong tháng – giống `snapOf`/`prevSnap` của bản web.
 public enum PeriodID {
-    /// "2026-11" → "Tháng 11/2026".
+    /// "2026-11" hoặc "2026-11-28" → "Tháng 11/2026".
     public static func label(_ id: String) -> String {
         let p = id.split(separator: "-", omittingEmptySubsequences: false)
-        guard p.count == 2 else { return id }
+        guard p.count == 2 || p.count == 3 else { return id }
         return "Tháng \(p[1])/\(p[0])"
+    }
+
+    /// Tháng của một bản: "2026-11-28" → "2026-11".
+    public static func month(of id: String) -> String { String(id.prefix(7)) }
+
+    /// "2026-11-28" → "28/11/2026"; bản cả tháng → "cả tháng".
+    public static func dayLabel(_ id: String) -> String {
+        let p = id.split(separator: "-", omittingEmptySubsequences: false)
+        guard p.count == 3 else { return "cả tháng" }
+        return "\(p[2])/\(p[1])/\(p[0])"
+    }
+
+    /// "số liệu ngày 28/11/2026" hoặc "số liệu cả tháng".
+    public static func dataLabel(_ id: String) -> String {
+        id.count > 7 ? "số liệu ngày " + dayLabel(id) : "số liệu cả tháng"
+    }
+
+    /// Các tháng có dữ liệu, tăng dần.
+    public static func months(_ periods: [Period]) -> [String] {
+        Array(Set(periods.map { month(of: $0.id) })).sorted()
+    }
+
+    /// Bản mới nhất trong tháng (danh sách sắp tăng dần theo mã).
+    public static func latest(inMonth m: String, of periods: [Period]) -> Period? {
+        periods.last { month(of: $0.id) == m }
+    }
+
+    /// Bản mới nhất của các tháng trước tháng `m` – mốc tính biến động.
+    public static func latest(before m: String, of periods: [Period]) -> Period? {
+        periods.last { month(of: $0.id) < m }
+    }
+
+    /// Các bản trong một tháng, mới nhất trước.
+    public static func snapshots(inMonth m: String, of periods: [Period]) -> [Period] {
+        periods.filter { month(of: $0.id) == m }.reversed()
+    }
+
+    public static func make(year: Int, month: Int, day: Int) -> String {
+        String(format: "%04d-%02d-%02d", year, month, day)
     }
 
     /// "2026-11" → "11/2026".
@@ -124,11 +164,15 @@ public enum PeriodID {
         String(format: "%04d-%02d", year, month)
     }
 
+    /// Hợp lệ: "YYYY-MM" hoặc "YYYY-MM-DD".
     public static func isValid(_ id: String) -> Bool {
-        let p = id.split(separator: "-")
-        guard p.count == 2, p[0].count == 4, p[1].count == 2,
-              let y = Int(p[0]), let m = Int(p[1]) else { return false }
-        return y >= 2000 && y <= 2100 && (1...12).contains(m)
+        let p = id.split(separator: "-", omittingEmptySubsequences: false)
+        guard p.count == 2 || p.count == 3, p[0].count == 4, p[1].count == 2,
+              let y = Int(p[0]), let m = Int(p[1]), y >= 2000, y <= 2100, (1...12).contains(m) else { return false }
+        if p.count == 3 {
+            guard p[2].count == 2, let d = Int(p[2]), (1...31).contains(d) else { return false }
+        }
+        return true
     }
 
     /// Kỳ liền trước gần nhất có trong danh sách (danh sách đã sắp tăng dần).
@@ -147,6 +191,14 @@ public enum Clock {
         f.timeZone = TimeZone.current
         f.dateFormat = "HH:mm:ss dd/MM/yyyy"
         return f.string(from: date)
+    }
+
+    /// Ngày hiện tại theo giờ máy, dạng "YYYY-MM-DD" – mã của bản số liệu nhập hôm nay.
+    public static func todayID(_ date: Date = Date()) -> String {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone.current
+        let c = cal.dateComponents([.year, .month, .day], from: date)
+        return PeriodID.make(year: c.year ?? 2026, month: c.month ?? 1, day: c.day ?? 1)
     }
 
     /// Tháng hiện tại theo giờ máy, dạng "YYYY-MM".

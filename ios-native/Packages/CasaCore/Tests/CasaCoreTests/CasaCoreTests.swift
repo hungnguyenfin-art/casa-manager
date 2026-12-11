@@ -79,6 +79,25 @@ final class TextAndNumberTests: XCTestCase {
         XCTAssertNil(PeriodID.previous(of: "2026-09", in: ps))
     }
 
+    func testDailySnapshotSelectionMatchesWeb() {
+        let g = Golden.json["snapshots"] as! [String: Any]
+        let ids = ["2026-10", "2026-11-28", "2026-11-05", "2026-12-02", "2026-12-11", "2026-12"].sorted()
+        XCTAssertEqual(ids, g["order"] as? [String], "thứ tự mã giống localeCompare của web")
+        let ps = ids.map { Period(id: $0, unit: .dong, fileName: "", importedAt: "", isDemo: false, hasAvg: false, excluded: 0, rows: []) }
+        XCTAssertEqual(PeriodID.months(ps), g["months"] as? [String])
+        for case let row as [Any] in g["latest"] as! [Any] {
+            let m = row[0] as! String
+            XCTAssertEqual(PeriodID.latest(inMonth: m, of: ps)?.id, row[1] as? String, "bản dùng cho \(m)")
+            XCTAssertEqual(PeriodID.latest(before: m, of: ps)?.id, row[2] as? String, "mốc so sánh của \(m)")
+        }
+        for case let pair as [String] in g["dlabel"] as! [Any] { XCTAssertEqual(PeriodID.dayLabel(pair[0]), pair[1]) }
+        for case let pair as [String] in g["plabel"] as! [Any] { XCTAssertEqual(PeriodID.label(pair[0]), pair[1]) }
+        XCTAssertTrue(PeriodID.isValid("2026-12-11"))
+        XCTAssertFalse(PeriodID.isValid("2026-12-32"))
+        XCTAssertEqual(Clock.todayID(day("2026-12-05")), "2026-12-05")
+        XCTAssertEqual(PeriodID.dataLabel("2026-12-05"), "số liệu ngày 05/12/2026")
+    }
+
     func testStableSortKeepsOriginalOrderOnTies() {
         let a = [(1, "a"), (2, "b"), (1, "c"), (2, "d")]
         XCTAssertEqual(a.stableSorted { $0.0 > $1.0 }.map(\.1), ["b", "d", "a", "c"])

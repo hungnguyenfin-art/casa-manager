@@ -7,9 +7,10 @@ import Observation
 @Observable
 public final class CasaStore {
     public private(set) var employees: [Employee] = []
-    /// Sắp tăng dần theo mã kỳ.
+    /// Mọi bản số liệu (mỗi lần tải file lên một bản theo ngày), sắp tăng dần theo mã.
     public private(set) var periods: [Period] = []
     public private(set) var audit: [AuditEntry] = []
+    /// Tháng đang xem ("YYYY-MM"). Báo cáo dùng bản mới nhất trong tháng.
     public var currentPeriodID: String = ""
     public private(set) var role: Role
     /// MISCODE của người dùng (bắt buộc với STAFF).
@@ -29,7 +30,17 @@ public final class CasaStore {
 
     // MARK: Truy vấn
 
-    public var currentPeriod: Period? { periods.first { $0.id == currentPeriodID } }
+    /// Bản số liệu đang dùng cho tháng đang xem.
+    public var currentPeriod: Period? { PeriodID.latest(inMonth: currentPeriodID, of: periods) }
+
+    /// Các tháng có dữ liệu, tăng dần.
+    public var months: [String] { PeriodID.months(periods) }
+
+    /// Bản đang dùng cho một tháng.
+    public func latest(inMonth m: String) -> Period? { PeriodID.latest(inMonth: m, of: periods) }
+
+    /// Các bản của một tháng, mới nhất trước.
+    public func snapshots(inMonth m: String) -> [Period] { PeriodID.snapshots(inMonth: m, of: periods) }
 
     /// Phạm vi xem theo vai trò: STAFF chỉ thấy MISCODE của mình.
     public var viewScopeMis: String? { role == .staff ? (myMis ?? "__none__") : nil }
@@ -40,17 +51,19 @@ public final class CasaStore {
 
     public func period(_ id: String) -> Period? { periods.first { $0.id == id } }
 
-    public func previous(of id: String) -> Period? { PeriodID.previous(of: id, in: periods) }
+    /// Mốc so sánh của một tháng: bản mới nhất của tháng trước gần nhất.
+    public func previous(ofMonth m: String) -> Period? { PeriodID.latest(before: m, of: periods) }
 
-    /// Báo cáo của một kỳ trong phạm vi được phép xem (có bộ nhớ đệm).
+    /// Báo cáo của một tháng (bản mới nhất trong tháng) trong phạm vi được phép xem (có bộ nhớ đệm).
+    /// `periodID` là tháng "YYYY-MM" (mặc định: tháng đang xem).
     public func report(periodID: String? = nil, mis: String? = nil) -> CasaReport? {
-        let id = periodID ?? currentPeriodID
-        guard let p = period(id) else { return nil }
+        let month = PeriodID.month(of: periodID ?? currentPeriodID)
+        guard let p = latest(inMonth: month) else { return nil }
         let scope: String?
         if role == .staff { scope = viewScopeMis } else { scope = mis }
-        let key = id + "#" + (scope ?? "*")
+        let key = p.id + "#" + (scope ?? "*")
         if let c = cache[key] { return c }
-        let r = Calculator.compute(p, mis: scope, previous: previous(of: id))
+        let r = Calculator.compute(p, mis: scope, previous: previous(ofMonth: month))
         cache[key] = r
         return r
     }
@@ -71,7 +84,7 @@ public final class CasaStore {
         periods = snap.periods.sorted { $0.id < $1.id }
         audit = snap.audit
         cache = [:]
-        if period(currentPeriodID) == nil { currentPeriodID = periods.last?.id ?? "" }
+        if !months.contains(currentPeriodID) { currentPeriodID = months.last ?? "" }
     }
 
     // MARK: Ghi dữ liệu (kiểm quyền)
@@ -80,18 +93,22 @@ public final class CasaStore {
         if !ok { throw CasaError.notAllowed(what) }
     }
 
-    /// Nhập một kỳ từ kết quả kiểm tra. Ghi đè nếu kỳ đã có (giao diện phải hỏi xác nhận trước).
+    /// Mã bản sẽ tạo nếu nhập ngay bây giờ (ngày tải lên).
+    public func importID(now: Date = Date()) -> String { Clock.todayID(now) }
+
+    /// Nhập file thành bản số liệu của ngày tải lên. Các bản ngày khác trong tháng được giữ;
+    /// cùng ngày thì thay bản cũ (giao diện phải hỏi xác nhận trước).
     @discardableResult
-    public func importPeriod(id: String, unit: SourceUnit, fileName: String, result: ValidationResult) async throws -> Period {
+    public func importPeriod(unit: SourceUnit, fileName: String, result: ValidationResult, now: Date = Date()) async throws -> Period {
         try require(role.canManageData, "nhập dữ liệu")
-        guard PeriodID.isValid(id) else { throw CasaError.server("Chọn kỳ báo cáo hợp lệ.") }
+        let id = importID(now: now)
         guard !result.rows.isEmpty else { throw CasaError.noValidRows }
         let p = Period(id: id, unit: unit, fileName: fileName, importedAt: Clock.nowString(), isDemo: false,
                        hasAvg: false, excluded: result.stats.err + result.stats.dup, rows: result.rows)
         try await repo.savePeriod(p)
         upsertLocal([p])
-        currentPeriodID = id
-        await log("Nhập \(p.rows.count) dòng vào \(p.label) từ \(fileName)")
+        currentPeriodID = PeriodID.month(of: id)
+        await log("Nhập \(p.rows.count) dòng — bản ngày \(PeriodID.dayLabel(id)) (\(p.label)) từ \(fileName)")
         return p
     }
 
@@ -100,27 +117,28 @@ public final class CasaStore {
         try await repo.deletePeriod(id)
         periods.removeAll { $0.id == id }
         cache = [:]
-        if currentPeriodID == id { currentPeriodID = periods.last?.id ?? "" }
-        await log("Xoá \(PeriodID.label(id))")
+        if !months.contains(currentPeriodID) { currentPeriodID = months.last ?? "" }
+        await log("Xoá bản \(PeriodID.dayLabel(id)) (\(PeriodID.label(id)))")
     }
 
     /// Nạp 2 kỳ DEMO; không đụng tới kỳ đã có dữ liệu thật. Trả về các kỳ đã nạp.
     @discardableResult
     public func loadDemo() async throws -> [Period] {
         try require(role.canManageData, "nạp dữ liệu DEMO")
-        let real = Set(periods.filter { !$0.isDemo }.map(\.id))
-        let demo = DemoData.periods(employees: employees.isEmpty ? DefaultEmployees.all : employees).filter { !real.contains($0.id) }
+        let real = Set(periods.filter { !$0.isDemo }.map { PeriodID.month(of: $0.id) })
+        let demo = DemoData.periods(employees: employees.isEmpty ? DefaultEmployees.all : employees)
+            .filter { !real.contains(PeriodID.month(of: $0.id)) }
         guard !demo.isEmpty else { throw CasaError.server("Các kỳ DEMO trùng kỳ dữ liệu thật — không nạp để tránh ghi đè.") }
         for p in demo { try await repo.savePeriod(p) }
         upsertLocal(demo)
-        currentPeriodID = demo.last!.id
+        currentPeriodID = PeriodID.month(of: demo.last!.id)
         await log("Nạp dữ liệu DEMO")
         return demo
     }
 
     /// Kỳ DEMO định nạp (để giao diện hỏi xác nhận).
     public var demoPeriodsToLoad: [String] {
-        let real = Set(periods.filter { !$0.isDemo }.map(\.id))
+        let real = Set(periods.filter { !$0.isDemo }.map { PeriodID.month(of: $0.id) })
         return ["2026-10", "2026-11"].filter { !real.contains($0) }
     }
 
@@ -166,7 +184,7 @@ public final class CasaStore {
         }
         for p in file.periods { try await repo.savePeriod(p) }
         upsertLocal(file.periods)
-        if let last = file.periods.map(\.id).max() { currentPeriodID = last }
+        if let last = file.periods.map(\.id).max() { currentPeriodID = PeriodID.month(of: last) }
         await log("Khôi phục từ sao lưu (\(file.periods.count) kỳ)")
         return file.periods.count
     }

@@ -31,5 +31,10 @@ const c2=W.compute(p2,null,p1);out.computeNoAvg={tot:c2.tot,bl:c2.bl,bs:c2.bs,cu
 const c3=W.compute(p1,null,null);out.computeFirst={noBase:c3.noBase,tot:c3.tot};
 const c4=W.compute(p2,"A",p1);out.computeScoped={tot:c4.tot};
 out.prevOf=W.prevOf([{id:"2026-09"},{id:"2026-10"},{id:"2026-12"}],"2026-11").id;
+// Bản số liệu theo ngày: báo cáo tháng dùng bản mới nhất, so với bản mới nhất của tháng trước
+const snaps=[{id:"2026-10"},{id:"2026-11-28"},{id:"2026-11-05"},{id:"2026-12-02"},{id:"2026-12-11"},{id:"2026-12"}].sort((a,b)=>a.id.localeCompare(b.id));
+out.snapshots={order:snaps.map(s=>s.id),months:W.months(snaps),
+  latest:W.months(snaps).map(m=>[m,W.snapOf(snaps,m).id,(W.prevSnap(snaps,m)||{id:null}).id]),
+  dlabel:["2026-12-02","2026-11"].map(x=>[x,W.dlabel(x)]),plabel:["2026-12-02","2026-11"].map(x=>[x,W.plabel(x)])};
 require('fs').writeFileSync('golden.json',JSON.stringify(out,(k,v)=>typeof v==="number"&&!Number.isFinite(v)?"NaN":v,1));
 console.log(JSON.stringify(out.validate.stats),out.demo.map(x=>x.n),out.computeDemo.tot,out.computeNoAvg.tot);

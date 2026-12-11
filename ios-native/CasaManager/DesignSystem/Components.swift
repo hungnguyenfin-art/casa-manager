@@ -198,8 +198,9 @@ struct PeriodMenu: View {
         } else {
             Menu {
                 Picker("Kỳ báo cáo", selection: $store.currentPeriodID) {
-                    ForEach(store.periods.reversed()) { p in
-                        Text(p.label + (p.isDemo ? " (DEMO)" : "")).tag(p.id)
+                    ForEach(store.months.reversed(), id: \.self) { m in
+                        let snap = store.latest(inMonth: m)
+                        Text(PeriodID.label(m) + " · bản " + PeriodID.dayLabel(snap?.id ?? m) + (snap?.isDemo == true ? " (DEMO)" : "")).tag(m)
                     }
                 }
             } label: {

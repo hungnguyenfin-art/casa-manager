@@ -266,6 +266,13 @@ const plabel=id=>{const [y,m]=String(id).split("-");return `Tháng ${m}/${y}`};
 const short=n=>{const p=String(n).split(" ");return p.length>2?p.slice(-2).join(" "):n};
 let BL="CASA bình quân",BS="BQ";const setLbl=c=>{if(c){BL=c.bl;BS=c.bs}};
 const prevOf=(ps,id)=>{let r=null;for(const p of ps)if(p.id<id)r=p;return r};
+/* Bản số liệu theo ngày tải lên: mã "YYYY-MM-DD" (dữ liệu cũ "YYYY-MM" = bản cả tháng). Báo cáo tháng dùng bản mới nhất trong tháng. */
+const mkey=id=>String(id).slice(0,7);
+const months=ps=>[...new Set(ps.map(p=>mkey(p.id)))].sort();
+const snapOf=(ps,m)=>{let r=null;for(const p of ps)if(mkey(p.id)===m)r=p;return r};
+const prevSnap=(ps,m)=>{let r=null;for(const p of ps)if(mkey(p.id)<m)r=p;return r};
+const dlabel=id=>String(id).length>7?`${id.slice(8,10)}/${id.slice(5,7)}/${id.slice(0,4)}`:"cả tháng";
+const todayID=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
 const nowStr=()=>new Date().toLocaleString("vi-VN");
 const isKKH=t=>{const n=norm(t);return n.includes("kkh")||n.includes("khongkyhan")};
 const glNorm=v=>String(v??"").replace(/\s/g,"").toUpperCase();
@@ -400,7 +407,7 @@ function CustomerBody({c,name,unitNote}){return html`<div style=${{display:"grid
 function Overview({P,calc,name,role,onPick}){
  if(!calc)return html`<${Empty}>Chưa có kỳ báo cáo nào. ${role==="ADMIN"?"Vào “Quản lý dữ liệu” để nhập file Excel/CSV hoặc nạp dữ liệu DEMO.":"Liên hệ ADMIN để nhập dữ liệu."}<//>`;
  const {tot,staff}=calc;const rank=[...staff].sort((a,b)=>b.end-a.end);
- return html`<section className="hero"><div><h1>CASA ${plabel(P.id)}: ${fm(tot.end)} triệu đồng cuối kỳ, ${tot.diff>=0?"tăng":"giảm"} ${fm(Math.abs(tot.diff))} so với ${BL}</h1><p>${role==="STAFF"?"Phạm vi: dữ liệu của bạn":"Phạm vi: toàn chi nhánh"} · Chỉ tính tiền gửi KKH · Đơn vị: triệu đồng ${P.isDemo?"· DỮ LIỆU DEMO":""}</p></div>
+ return html`<section className="hero"><div><h1>CASA ${plabel(P.id)}: ${fm(tot.end)} triệu đồng cuối kỳ${Number.isFinite(tot.diff)?`, ${tot.diff>=0?"tăng":"giảm"} ${fm(Math.abs(tot.diff))} so với ${BL}`:", chưa có kỳ trước để so sánh"}</h1><p>${role==="STAFF"?"Phạm vi: dữ liệu của bạn":"Phạm vi: toàn chi nhánh"} · Chỉ tính tiền gửi KKH · Đơn vị: triệu đồng ${P.isDemo?"· DỮ LIỆU DEMO":""}</p></div>
  <div className="kpis"><${Kpi} l="Tổng số khách hàng" v=${tot.n.toLocaleString("vi-VN")} s="khách hàng KKH"/><${Kpi} l=${"Tổng "+BL} v=${fm(tot.avg)} s="triệu đồng"/><${Kpi} l="Tổng CASA cuối kỳ" v=${fm(tot.end)} s="triệu đồng"/><${Kpi} l=${"Chênh lệch CK − "+BS} v=${fs(tot.diff)} c=${cls(tot.diff)} s="triệu đồng"/><${Kpi} l="Tỷ lệ tăng trưởng" v=${fp(tot.g)} c=${cls(tot.g)} s=${"(CK − "+BS+") / "+BS}/></div></section>
  ${calc.noBase&&html`<p className="msg warn">Kỳ này là kỳ đầu tiên trong lịch sử nên chưa có kỳ trước để tính biến động. Hãy nhập thêm tháng liền trước.</p>`}
  <div className="grid2"><div className="card"><header><h3>${BL} và cuối kỳ theo chuyên viên</h3><span className="mute">triệu đồng</span></header><${PairBars} staff=${rank} name=${name}/></div>
@@ -411,7 +418,7 @@ function Overview({P,calc,name,role,onPick}){
 
 /* ---------- B. QUẢN LÝ DỮ LIỆU ---------- */
 function DataManager({emps,periods,onImport,onDelete,onDemo,onBackup,onRestore,toast,ask}){
- const [stage,setStage]=useState(0);const [pid,setPid]=useState("");const [unit,setUnit]=useState("dong");
+ const [stage,setStage]=useState(0);const [unit,setUnit]=useState("dong");const pid=todayID();
  const [wb,setWb]=useState(null);const [fname,setFname]=useState("");const [sheet,setSheet]=useState("");const [hi,setHi]=useState(0);const [map,setMap]=useState({});
  const [busy,setBusy]=useState(false);const [over,setOver]=useState(false);const [filter,setFilter]=useState("all");const [err,setErr]=useState("");
  const mode="gl",flt=null;const reqOf=f=>f.req;
@@ -426,16 +433,17 @@ function DataManager({emps,periods,onImport,onDelete,onDemo,onBackup,onRestore,t
  async function load(file){setErr("");if(!file)return;if(!/\.(xlsx|xls|csv|txt)$/i.test(file.name)){setErr("Chỉ hỗ trợ file .xlsx, .xls hoặc .csv");return}
   setBusy(true);try{const w=await readWorkbook(file);if(!w.SheetNames.length)throw new Error("File không có trang tính");setWb(w);setFname(file.name);pickSheet(w,w.SheetNames[0]);setStage(1)}catch(e){setErr("Không đọc được file: "+e.message)}finally{setBusy(false)}}
  function reset(){setStage(0);setWb(null);setFname("");setErr("");if(fileRef.current)fileRef.current.value=""}
- function commit(){if(!pid){setErr("Chọn kỳ báo cáo trước khi nhập.");return}if(!res.rows.length){setErr("Không có dòng hợp lệ nào thuộc loại KKH để nhập.");return}
+ function commit(){if(!res.rows.length){setErr("Không có dòng hợp lệ nào thuộc loại KKH để nhập.");return}
   const doIt=()=>{onImport({id:pid,unit,fileName:fname,importedAt:nowStr(),isDemo:false,hasAvg:false,excluded:res.stats.err+res.stats.dup,rows:res.rows});reset()};
-  const ex=periods.find(p=>p.id===pid);
-  ask({title:"Xác nhận nhập dữ liệu",ok:ex?"Ghi đè kỳ này":"Nhập dữ liệu",danger:!!ex,onOk:doIt,body:html`<p>Nhập <b>${res.rows.length}</b> dòng KKH hợp lệ vào <b>${plabel(pid)}</b> (đơn vị nguồn: ${unit==="dong"?"đồng":"triệu đồng"}).</p>
+  const ex=periods.find(p=>p.id===pid);const others=periods.filter(p=>mkey(p.id)===mkey(pid)&&p.id!==pid);
+  ask({title:"Xác nhận nhập dữ liệu",ok:ex?"Thay bản hôm nay":"Nhập dữ liệu",danger:!!ex,onOk:doIt,body:html`<p>Nhập <b>${res.rows.length}</b> dòng hợp lệ thành <b>bản số liệu ngày ${dlabel(pid)}</b> của ${plabel(pid)} (đơn vị nguồn: ${unit==="dong"?"đồng":"triệu đồng"}). Báo cáo ${plabel(pid)} sẽ dùng bản này.</p>
+   ${others.length>0&&html`<p className="msg ok">Giữ nguyên ${others.length} bản đã nhập trước trong tháng (${others.map(o=>dlabel(o.id)).join(", ")}).</p>`}
    ${res.stats.err+res.stats.dup>0&&html`<p className="msg warn">${res.stats.err} dòng lỗi và ${res.stats.dup} dòng trùng sẽ KHÔNG được nhập.</p>`}
-   ${ex&&html`<p className="msg err">${plabel(pid)} đã có dữ liệu (${ex.rows.length} dòng, nhập lúc ${ex.importedAt}). Dữ liệu cũ của kỳ này sẽ bị thay thế; các kỳ khác giữ nguyên.</p>`}`})}
+   ${ex&&html`<p className="msg err">Hôm nay đã nhập một bản lúc ${ex.importedAt} (${ex.rows.length} dòng). Bản đó sẽ được thay bằng bản này; các ngày khác giữ nguyên.</p>`}`})}
  const shown=res?res.status.filter(s=>filter==="all"||s.st===filter).slice(0,200):[];
  const stLbl={ok:"Hợp lệ",warn:"Cảnh báo",err:"Lỗi",dup:"Trùng",skip:"Bỏ qua"};
  return html`<div className="card"><header><h2>Nhập dữ liệu CASA</h2><div className="steps"><span className=${stage===0?"on":""}>1. Chọn kỳ & file</span><span className=${stage===1?"on":""}>2. Ghép cột</span><span className=${stage===2?"on":""}>3. Kiểm tra & xem trước</span></div></header>
- <div className="row" style=${{marginBottom:14}}><label>Kỳ báo cáo<input type="month" value=${pid} onChange=${e=>setPid(e.target.value)}/></label>
+ <div className="row" style=${{marginBottom:14}}><label>Ngày báo cáo<span style=${{padding:"10px 0",fontWeight:400}}>${dlabel(pid)} · ${plabel(pid)} <span className="mute">(ngày tải lên)</span></span></label>
  <label>Đơn vị số tiền trong file nguồn<select value=${unit} onChange=${e=>setUnit(e.target.value)}><option value="dong">Đồng (VNĐ)</option><option value="trieu">Triệu đồng</option></select></label></div>
  <p className="msg ok" style=${{marginTop:0}}>Chỉ tính tài khoản thanh toán CASA: dòng có trường GL = <b>421100000</b>. CASA cuối kỳ lấy từ cột Số tiền nguyên tệ.</p>
  ${err&&html`<p className="msg err">${err}</p>`}
@@ -456,11 +464,12 @@ function DataManager({emps,periods,onImport,onDelete,onDemo,onBackup,onRestore,t
   <div className="row"><label>Lọc<select value=${filter} onChange=${e=>setFilter(e.target.value)}><option value="all">Tất cả</option>${Object.entries(stLbl).map(([k,v])=>html`<option key=${k} value=${k}>${v}</option>`)}</select></label><span className="mute" style=${{fontSize:13}}>Hiển thị tối đa 200 dòng</span></div>
   <div className="scroll" style=${{maxHeight:420,overflowY:"auto"}}><table className="stack"><thead><tr><th>Dòng</th><th>Trạng thái</th><th>Cán bộ quản lý</th><th>CIF</th><th>Khách hàng</th><th className="num">CASA cuối kỳ</th><th>Ghi chú</th></tr></thead><tbody>
   ${shown.map(s=>html`<tr key=${s.line}><td>${s.line}</td><td><span className=${"chip "+(s.st==="ok"?"up":s.st==="err"||s.st==="dup"?"dn":"")}>${stLbl[s.st]}</span></td><td><b>${s.mis||s.rawMis||"—"}</b><div className="mute" style=${{fontSize:12}}>${s.staff}</div></td><td>${s.cif}</td><td>${s.cname}</td><td className="num">${fm(s.end)}</td><td style=${{fontSize:12}}>${s.note.join("; ")}</td></tr>`)}</tbody></table></div>
-  <div className="row"><button className="btn ghost" onClick=${()=>setStage(1)}>Quay lại ghép cột</button><button className="btn" onClick=${commit}>Nhập ${res.rows.length} dòng vào kỳ ${pid?plabel(pid):"…"}</button></div></div>`}
+  <div className="row"><button className="btn ghost" onClick=${()=>setStage(1)}>Quay lại ghép cột</button><button className="btn" onClick=${commit}>Nhập ${res.rows.length} dòng — bản ngày ${dlabel(pid)}</button></div></div>`}
  </div>
- <div className="card"><header><h2>Lịch sử kỳ báo cáo</h2><span className="mute">${periods.length} kỳ · lưu trên trình duyệt này</span></header>
- ${periods.length?html`<div className="scroll"><table className="stack"><thead><tr><th>Kỳ</th><th>Nguồn</th><th className="num">Số dòng</th><th className="num">Dòng loại bỏ</th><th>Đơn vị nguồn</th><th>Thời điểm nhập</th><th></th></tr></thead><tbody>
-  ${[...periods].reverse().map(p=>html`<tr key=${p.id}><td><b>${plabel(p.id)}</b> ${p.isDemo&&html`<span className="chip demo">DEMO</span>`}</td><td>${p.fileName}</td><td className="num">${p.rows.length}</td><td className="num">${p.excluded||0}</td><td>${p.unit==="dong"?"Đồng":"Triệu đồng"}</td><td>${p.importedAt}</td><td><button className="btn ghost" onClick=${()=>ask({title:"Xoá kỳ báo cáo?",danger:true,ok:"Xoá kỳ",onOk:()=>onDelete(p.id),body:html`<p>Xoá toàn bộ dữ liệu ${plabel(p.id)} khỏi trình duyệt này. Không thể hoàn tác — nên sao lưu trước.</p>`})}>Xoá</button></td></tr>`)}</tbody></table></div>`:html`<p className="mute">Chưa có kỳ nào.</p>`}
+ <div className="card"><header><h2>Lịch sử nhập theo ngày</h2><span className="mute">${periods.length} bản · ${months(periods).length} tháng · lưu trên trình duyệt này</span></header>
+ <p className="mute" style=${{margin:"-4px 0 12px",fontSize:13}}>Mỗi lần tải file lên tạo một bản theo ngày tải lên. Báo cáo của mỗi tháng dùng <b>bản mới nhất</b> trong tháng; biến động so với bản mới nhất của tháng trước.</p>
+ ${periods.length?html`<div className="scroll"><table className="stack"><thead><tr><th>Ngày số liệu</th><th>Tháng</th><th>Nguồn</th><th className="num">Số dòng</th><th className="num">Loại bỏ</th><th>Đơn vị</th><th>Thời điểm nhập</th><th></th></tr></thead><tbody>
+  ${[...months(periods)].reverse().map(m=>{const snaps=periods.filter(p=>mkey(p.id)===m).reverse();return snaps.map((p,i)=>html`<tr key=${p.id} style=${i===0?{}:{opacity:.75}}><td><b>${dlabel(p.id)}</b> ${i===0?html`<span className="chip up">Dùng cho báo cáo</span>`:""} ${p.isDemo&&html`<span className="chip demo">DEMO</span>`}</td><td>${plabel(p.id)}</td><td>${p.fileName}</td><td className="num">${p.rows.length}</td><td className="num">${p.excluded||0}</td><td>${p.unit==="dong"?"Đồng":"Triệu đồng"}</td><td>${p.importedAt}</td><td><button className="btn ghost" onClick=${()=>ask({title:"Xoá bản số liệu?",danger:true,ok:"Xoá bản này",onOk:()=>onDelete(p.id),body:html`<p>Xoá bản ${dlabel(p.id)} của ${plabel(p.id)} khỏi trình duyệt này. ${i===0&&snaps.length>1?`Báo cáo ${plabel(p.id)} sẽ chuyển sang dùng bản ${dlabel(snaps[1].id)}.`:""} Không thể hoàn tác — nên sao lưu trước.</p>`})}>Xoá</button></td></tr>`)})}</tbody></table></div>`:html`<p className="mute">Chưa có bản nào.</p>`}
  <div className="row" style=${{marginTop:14}}><button className="btn ghost" onClick=${onDemo}>Nạp dữ liệu DEMO (2 kỳ)</button><button className="btn ghost" onClick=${()=>sampleFile(emps).catch(e=>toast(e.message,1))}>Tải file mẫu DEMO (.xlsx)</button><button className="btn ghost" onClick=${onBackup}>Sao lưu (.json)</button><button className="btn ghost" onClick=${()=>restRef.current.click()}>Khôi phục từ sao lưu</button><input ref=${restRef} type="file" accept=".json" hidden onChange=${e=>{onRestore(e.target.files[0]);e.target.value=""}}/></div>
  <p className="mute" style=${{fontSize:13,marginBottom:0}}>Dữ liệu hiện lưu cục bộ trong trình duyệt (chưa gửi đi đâu). Khi kết nối Supabase (giai đoạn 6), dữ liệu sẽ lưu tập trung và phân quyền bằng RLS.</p></div>`}
 async function sampleFile(emps){const R=rng(7);const H=["AC1_SEGMT","AC1_SEGMT_DESC","CIF","Tên khách hàng","TK KH có liên quan","GL","Số tiền nguyên tệ"];const rows=[H];let n=1;
@@ -472,7 +481,7 @@ async function sampleFile(emps){const R=rng(7);const H=["AC1_SEGMT","AC1_SEGMT_D
 /* ---------- C. BÁO CÁO CHUYÊN VIÊN ---------- */
 function StaffReport({P,periods,emps,name,role,me,onPick}){
  const [mis,setMis]=useState(role==="STAFF"?me:emps[0]?.mis);const [q,setQ]=useState("");const [dir,setDir]=useState("all");const [ord,setOrd]=useState("abs");
- const sel=role==="STAFF"?me:mis;const calc=useMemo(()=>compute(P,sel,prevOf(periods,P?.id)),[P,sel,periods]);setLbl(calc);
+ const sel=role==="STAFF"?me:mis;const calc=useMemo(()=>compute(P,sel,P?prevSnap(periods,mkey(P.id)):null),[P,sel,periods]);setLbl(calc);
  if(!P)return html`<${Empty}>Chưa có dữ liệu kỳ báo cáo.<//>`;
  const s=calc.staff[0]||{n:0,avg:0,end:0,diff:0,g:NaN,inc:0,dec:0};
  const list=calc.customers.filter(c=>(dir==="all"||(dir==="up"?c.diff>0:c.diff<0))&&(!q||norm(c.name+c.cif).includes(norm(q)))).sort(ord==="desc"?(a,b)=>b.end-a.end:ord==="asc"?(a,b)=>a.end-b.end:(a,b)=>(Math.abs(b.diff)||0)-(Math.abs(a.diff)||0));
@@ -501,12 +510,12 @@ function TopMovers({calc,name,role,onPick}){
 /* ---------- F. XUẤT BÁO CÁO ---------- */
 function Exporter({periods,curId,emps,name,toast,log}){
  const [pid,setPid]=useState(curId);const [scope,setScope]=useState("all");const [busy,setBusy]=useState("");const repRef=useRef(null),posRef=useRef(null);
- const P=periods.find(p=>p.id===pid);const calc=useMemo(()=>compute(P,scope==="all"?null:scope,prevOf(periods,pid)),[P,scope,periods,pid]);setLbl(calc);
+ const P=snapOf(periods,pid);const calc=useMemo(()=>compute(P,scope==="all"?null:scope,prevSnap(periods,pid)),[P,scope,periods,pid]);setLbl(calc);
  if(!P)return html`<${Empty}>Chưa có dữ liệu để xuất báo cáo.<//>`;
  const title=scope==="all"?"Toàn chi nhánh":name(scope);const tag=(scope==="all"?"ChiNhanh":scope)+"_"+pid+(P.isDemo?"_DEMO":"");
  const run=async(k,fn)=>{setBusy(k);try{await fn();toast("Đã tạo file.");log(`Xuất ${k} ${title} ${plabel(pid)}`)}catch(e){toast(e.message,1)}finally{setBusy("")}};
  const xlsx=()=>run("Excel",async()=>{const wb=XLSX.utils.book_new();const num=ws=>{for(const k in ws){if(k[0]!=="!"&&typeof ws[k].v==="number"&&!Number.isInteger(ws[k].v))ws[k].z="#,##0.00"}return ws};const r2=v=>Math.round(v*100)/100;
-  const head=[["TPBANK CASA MANAGER"+(P.isDemo?" — DỮ LIỆU DEMO, KHÔNG DÙNG LÀM SỐ LIỆU THẬT":"")],["Phạm vi",title],["Kỳ",plabel(pid)],["Đơn vị","triệu đồng"],[]];
+  const head=[["TPBANK CASA MANAGER"+(P.isDemo?" — DỮ LIỆU DEMO, KHÔNG DÙNG LÀM SỐ LIỆU THẬT":"")],["Phạm vi",title],["Kỳ",plabel(pid)+" — số liệu "+(P.id.length>7?"ngày "+dlabel(P.id):"cả tháng")],["Đơn vị","triệu đồng"],[]];
   XLSX.utils.book_append_sheet(wb,num(XLSX.utils.aoa_to_sheet([...head,["Chỉ tiêu","Giá trị"],["Số khách hàng",calc.tot.n],[BL,r2(calc.tot.avg)],["CASA cuối kỳ",r2(calc.tot.end)],["Chênh lệch CK - "+BS,r2(calc.tot.diff)],["Tỷ lệ tăng trưởng (%)",r2(calc.tot.g*100)]])),"Tổng hợp");
   {const hdr=["MISCODE","Cán bộ bán hàng","CASA CK (triệu đồng)","Top 10 KH có số dư lớn nhất (tỷ đồng)"];
   const out=[...calc.staff].sort((a,b)=>b.end-a.end).map(s=>{const top=calc.customers.filter(c=>c.mis===s.mis&&!c.lost&&c.end>0).sort((a,b)=>b.end-a.end).slice(0,10);
@@ -524,13 +533,13 @@ function Exporter({periods,curId,emps,name,toast,log}){
   await saveFile(`BaoCao_CASA_${tag}.pdf`,doc.output("blob"))});
  const poster=()=>run("Poster",async()=>{const cv=await shot(posRef.current);const blob=await new Promise(r=>cv.toBlob(r,"image/png"));await saveFile(`Poster_CASA_${tag}.png`,blob)});
  const rank=[...calc.staff].sort((a,b)=>b.end-a.end);const tops=topAbs(calc.customers,10);
- return html`<div className="card"><div className="row"><label>Kỳ báo cáo<select value=${pid} onChange=${e=>setPid(e.target.value)}>${periods.map(p=>html`<option key=${p.id} value=${p.id}>${plabel(p.id)}${p.isDemo?" (DEMO)":""}</option>`)}</select></label>
+ return html`<div className="card"><div className="row"><label>Kỳ báo cáo<select value=${pid} onChange=${e=>setPid(e.target.value)}>${months(periods).map(m=>{const sp=snapOf(periods,m);return html`<option key=${m} value=${m}>${plabel(m)} · bản ${dlabel(sp.id)}${sp.isDemo?" (DEMO)":""}</option>`})}</select></label>
  <label>Phạm vi<select value=${scope} onChange=${e=>setScope(e.target.value)}><option value="all">Toàn chi nhánh</option>${emps.map(e=>html`<option key=${e.mis} value=${e.mis}>${e.name}</option>`)}</select></label>
  <button className="btn" disabled=${!!busy} onClick=${xlsx}>${busy==="Excel"?html`<span className="spin"></span>`:""} Xuất Excel</button><button className="btn" disabled=${!!busy} onClick=${pdf}>${busy==="PDF"?html`<span className="spin"></span>`:""} Xuất PDF</button><button className="btn" disabled=${!!busy} onClick=${poster}>${busy==="Poster"?html`<span className="spin"></span>`:""} Tạo poster (PNG)</button></div>
  ${P.isDemo&&html`<p className="msg warn" style=${{marginBottom:0}}>Kỳ này là dữ liệu DEMO — mọi file xuất ra đều đóng dấu DEMO.</p>`}</div>
  <div className="grid2" style=${{alignItems:"start"}}><div className="card" style=${{padding:0,overflow:"hidden"}}><div className="paper" ref=${repRef}>
   ${P.isDemo&&html`<div className="wm">DỮ LIỆU DEMO — KHÔNG DÙNG LÀM SỐ LIỆU BÁO CÁO THẬT</div>`}
-  <div className="ph"><h2>Báo cáo CASA ${plabel(pid)}</h2><p>${title} · Chỉ tính KKH · Đơn vị: triệu đồng</p></div>
+  <div className="ph"><h2>Báo cáo CASA ${plabel(pid)}</h2><p>${title} · Số liệu ${P.id.length>7?"ngày "+dlabel(P.id):"cả tháng"} · Chỉ tính KKH · Đơn vị: triệu đồng</p></div>
   <div className="pk"><div><span>Số khách hàng</span><b>${calc.tot.n}</b></div><div><span>${BL}</span><b>${fm(calc.tot.avg)}</b></div><div><span>CASA cuối kỳ</span><b>${fm(calc.tot.end)}</b></div><div><span>Chênh lệch CK − ${BS}</span><b className=${calc.tot.diff>=0?"u":"d"}>${fs(calc.tot.diff)}</b></div><div><span>Tăng trưởng</span><b className=${calc.tot.g>=0?"u":"d"}>${fp(calc.tot.g)}</b></div></div>
   ${scope==="all"&&html`<div className="ps"><h3>Xếp hạng chuyên viên</h3><table><thead><tr><th>#</th><th>Chuyên viên</th><th className="num">KH</th><th className="num">${BS==="BQ"?"BQ":"Kỳ trước"}</th><th className="num">CK</th><th className="num">Chênh lệch</th></tr></thead><tbody>${rank.map((s,i)=>html`<tr key=${s.mis}><td>${i+1}</td><td>${name(s.mis)}</td><td className="num">${s.n}</td><td className="num">${fm(s.avg)}</td><td className="num">${fm(s.end)}</td><td className=${"num "+(s.diff>=0?"u":"d")}>${fs(s.diff)}</td></tr>`)}</tbody></table></div>`}
   <div className="ps"><h3>Top 10 khách hàng biến động</h3><table><thead><tr><th>#</th><th>Khách hàng</th><th className="num">${BS==="BQ"?"BQ":"Kỳ trước"}</th><th className="num">CK</th><th className="num">Biến động</th></tr></thead><tbody>${tops.map((c,i)=>html`<tr key=${c.mis+c.cif}><td>${i+1}</td><td>${c.name||c.cif}</td><td className="num">${fm(c.avg)}</td><td className="num">${fm(c.end)}</td><td className=${"num "+(c.diff>=0?"u":"d")}>${fs(c.diff)}</td></tr>`)}</tbody></table></div>
@@ -568,31 +577,31 @@ function App(){
  const toast=(m,err)=>{const id=Math.random();setToasts(t=>[...t,{id,m,err}]);setTimeout(()=>setToasts(t=>t.filter(x=>x.id!==id)),err?6000:3200)};
  const ask=d=>setDlg(d);
  useEffect(()=>{(async()=>{const ok=await KV.open();setStored(ok);
-  if(ok){try{const e=await KV.get("employees");if(e&&e.length)setEmpsS(e);const idx=(await KV.get("period-index"))||[];const ps=[];for(const id of idx){const p=await KV.get("p:"+id);if(p)ps.push(p)}ps.sort((a,b)=>a.id.localeCompare(b.id));setPeriods(ps);if(ps.length)setCur(ps[ps.length-1].id);setAudit((await KV.get("audit"))||[])}catch(e){setStored(false)}}
+  if(ok){try{const e=await KV.get("employees");if(e&&e.length)setEmpsS(e);const idx=(await KV.get("period-index"))||[];const ps=[];for(const id of idx){const p=await KV.get("p:"+id);if(p)ps.push(p)}ps.sort((a,b)=>a.id.localeCompare(b.id));setPeriods(ps);if(ps.length)setCur(mkey(ps[ps.length-1].id));setAudit((await KV.get("audit"))||[])}catch(e){setStored(false)}}
   setReady(true)})();
   const h=()=>setView(location.hash.slice(1)||"tong-quan");addEventListener("hashchange",h);return()=>removeEventListener("hashchange",h)},[]);
  const log=action=>setAudit(a=>{const n=[...a,{t:nowStr(),role,action}].slice(-500);KV.set("audit",n).catch(()=>{});return n});
  const setEmps=e=>{setEmpsS(e);KV.set("employees",e).catch(()=>toast("Không lưu được danh mục",1));log("Cập nhật danh mục chuyên viên")};
  async function putPeriods(list,changed,removed){try{for(const p of changed)await KV.set("p:"+p.id,p);for(const id of removed||[])await KV.del("p:"+id);await KV.set("period-index",list.map(p=>p.id))}catch(e){toast("Không lưu được vào trình duyệt — dữ liệu chỉ còn trong phiên này.",1)}}
  const upsert=ps=>{const m=new Map(periods.map(p=>[p.id,p]));ps.forEach(p=>m.set(p.id,p));const list=[...m.values()].sort((a,b)=>a.id.localeCompare(b.id));setPeriods(list);putPeriods(list,ps);return list};
- const onImport=p=>{upsert([p]);setCur(p.id);log(`Nhập ${p.rows.length} dòng vào ${plabel(p.id)} từ ${p.fileName}`);toast(`Đã nhập ${plabel(p.id)}.`)};
- const onDelete=id=>{const list=periods.filter(p=>p.id!==id);setPeriods(list);putPeriods(list,[],[id]);if(cur===id)setCur(list.length?list[list.length-1].id:"");log(`Xoá ${plabel(id)}`);toast("Đã xoá kỳ.")};
- const onDemo=()=>{const real=periods.filter(p=>!p.isDemo).map(p=>p.id);const d=demoPeriods(emps).filter(p=>!real.includes(p.id));
+ const onImport=p=>{upsert([p]);setCur(mkey(p.id));log(`Nhập ${p.rows.length} dòng — bản ngày ${dlabel(p.id)} (${plabel(p.id)}) từ ${p.fileName}`);toast(`Đã nhập bản ngày ${dlabel(p.id)}.`)};
+ const onDelete=id=>{const list=periods.filter(p=>p.id!==id);setPeriods(list);putPeriods(list,[],[id]);const ms=months(list);if(!ms.includes(cur))setCur(ms[ms.length-1]||"");log(`Xoá bản ${dlabel(id)} (${plabel(id)})`);toast("Đã xoá bản số liệu.")};
+ const onDemo=()=>{const real=new Set(periods.filter(p=>!p.isDemo).map(p=>mkey(p.id)));const d=demoPeriods(emps).filter(p=>!real.has(mkey(p.id)));
   if(!d.length){toast("Các kỳ DEMO trùng kỳ dữ liệu thật — không nạp để tránh ghi đè.",1);return}
-  ask({title:"Nạp dữ liệu DEMO?",ok:"Nạp DEMO",onOk:()=>{upsert(d);setCur(d[d.length-1].id);log("Nạp dữ liệu DEMO");toast("Đã nạp dữ liệu DEMO.")},body:html`<p>Tạo ${d.length} kỳ giả lập (${d.map(p=>plabel(p.id)).join(", ")}) với khách hàng “KH DEMO”. Kỳ có dữ liệu thật sẽ không bị đụng tới.</p>`})};
+  ask({title:"Nạp dữ liệu DEMO?",ok:"Nạp DEMO",onOk:()=>{upsert(d);setCur(mkey(d[d.length-1].id));log("Nạp dữ liệu DEMO");toast("Đã nạp dữ liệu DEMO.")},body:html`<p>Tạo ${d.length} kỳ giả lập (${d.map(p=>plabel(p.id)).join(", ")}) với khách hàng “KH DEMO”. Kỳ có dữ liệu thật sẽ không bị đụng tới.</p>`})};
  const onBackup=async()=>{try{await saveFile(`CASA_saoluu_${new Date().toLocaleDateString("sv-SE")}.json`,JSON.stringify({app:"tpbank-casa-manager",v:1,employees:emps,periods,audit}));log("Sao lưu dữ liệu");toast("Đã tạo file sao lưu.")}catch(e){toast(e.message,1)}};
  const onRestore=async f=>{if(!f)return;try{const j=JSON.parse(await f.text());if(j.app!=="tpbank-casa-manager"||!Array.isArray(j.periods))throw new Error("File không phải bản sao lưu của ứng dụng");
-  ask({title:"Khôi phục sao lưu?",ok:"Khôi phục",danger:true,onOk:()=>{if(j.employees?.length)setEmps(j.employees);upsert(j.periods);setCur(j.periods[j.periods.length-1]?.id||cur);log("Khôi phục từ sao lưu");toast("Đã khôi phục.")},body:html`<p>Nạp ${j.periods.length} kỳ từ sao lưu. Kỳ trùng tháng sẽ bị thay bằng bản trong sao lưu; kỳ khác giữ nguyên.</p>`})}catch(e){toast("Khôi phục thất bại: "+e.message,1)}};
+  ask({title:"Khôi phục sao lưu?",ok:"Khôi phục",danger:true,onOk:()=>{if(j.employees?.length)setEmps(j.employees);upsert(j.periods);setCur(j.periods.length?mkey([...j.periods].sort((a,b)=>a.id.localeCompare(b.id)).pop().id):cur);log("Khôi phục từ sao lưu");toast("Đã khôi phục.")},body:html`<p>Nạp ${j.periods.length} kỳ từ sao lưu. Kỳ trùng tháng sẽ bị thay bằng bản trong sao lưu; kỳ khác giữ nguyên.</p>`})}catch(e){toast("Khôi phục thất bại: "+e.message,1)}};
  const empMap=useMemo(()=>new Map(emps.map(e=>[e.mis,e.name])),[emps]);const name=m=>empMap.get(m)||m;
- const P=periods.find(p=>p.id===cur);const scope=role==="STAFF"?me:null;const calc=useMemo(()=>compute(P,scope,prevOf(periods,cur)),[P,scope,periods,cur]);setLbl(calc);
+ const P=snapOf(periods,cur);const scope=role==="STAFF"?me:null;const calc=useMemo(()=>compute(P,scope,prevSnap(periods,cur)),[P,scope,periods,cur]);setLbl(calc);
  const allowed=VIEWS.filter(v=>v[2].includes(role));const v=allowed.find(x=>x[0]===view)?view:"tong-quan";
  const onPick=c=>setDlg({title:c.name||c.cif,body:html`<${CustomerBody} c=${c} name=${name} unitNote=${"Tổng hợp: triệu đồng; cột nguồn: "+(P?.unit==="dong"?"đồng":"triệu đồng")}/>`});
  if(!ready)return html`<div className="boot">Đang mở dữ liệu…</div>`;
  const nav=cl=>allowed.map(([k,l])=>html`<a key=${k} href=${"#"+k} className=${k===v?"on":""}>${l}</a>`);
  return html`<div className="shell"><aside className="side"><div className="brand">TPBANK CASA MANAGER<small>Quản lý & báo cáo CASA chi nhánh</small></div><nav className="nav">${nav()}</nav><div className="foot">Giai đoạn 1–4 · Phân quyền đang ở chế độ thử (chưa nối Supabase)</div></aside>
  <div><nav className="mtabs">${nav()}</nav>
- <div className="top"><div><h2 style=${{fontSize:18}}>${VIEWS.find(x=>x[0]===v)[1]}</h2><span className="mute" style=${{fontSize:13}}>${P?plabel(P.id)+" · "+P.fileName:"Chưa chọn kỳ"}</span></div>
- <div className="ctl"><select aria-label="Kỳ báo cáo" value=${cur} onChange=${e=>setCur(e.target.value)}>${!periods.length&&html`<option value="">Chưa có kỳ</option>`}${periods.map(p=>html`<option key=${p.id} value=${p.id}>${plabel(p.id)}${p.isDemo?" (DEMO)":""}</option>`)}</select>
+ <div className="top"><div><h2 style=${{fontSize:18}}>${VIEWS.find(x=>x[0]===v)[1]}</h2><span className="mute" style=${{fontSize:13}}>${P?plabel(P.id)+" · số liệu "+(P.id.length>7?"ngày "+dlabel(P.id):"cả tháng")+" · "+P.fileName:"Chưa chọn kỳ"}</span></div>
+ <div className="ctl"><select aria-label="Kỳ báo cáo" value=${cur} onChange=${e=>setCur(e.target.value)}>${!periods.length&&html`<option value="">Chưa có kỳ</option>`}${months(periods).map(m=>{const sp=snapOf(periods,m);return html`<option key=${m} value=${m}>${plabel(m)}${sp.isDemo?" (DEMO)":""}</option>`})}</select>
  <select aria-label="Vai trò thử nghiệm" value=${role} onChange=${e=>{setRole(e.target.value)}}><option>ADMIN</option><option>MANAGER</option><option>STAFF</option></select>
  ${role==="STAFF"&&html`<select aria-label="Đăng nhập thử với MISCODE" value=${me} onChange=${e=>setMe(e.target.value)}>${emps.map(e=>html`<option key=${e.mis} value=${e.mis}>${e.name}</option>`)}</select>`}</div></div>
  ${P?.isDemo&&html`<div className="demo-bar">Đang xem DỮ LIỆU DEMO giả lập — không dùng làm số liệu báo cáo thật.</div>`}

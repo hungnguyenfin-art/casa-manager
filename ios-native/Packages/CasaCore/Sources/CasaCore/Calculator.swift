@@ -53,6 +53,8 @@ public struct CasaReport: Sendable {
     public let totals: Totals
 
     public var activeCustomers: [CustomerSummary] { customers.filter { !$0.lost } }
+    /// Tháng của báo cáo ("2026-12").
+    public var monthID: String { PeriodID.month(of: periodID) }
 }
 
 public enum Calculator {

@@ -74,7 +74,7 @@ struct OverviewView: View {
             Text("triệu đồng cuối kỳ · \(t.diff.isFinite ? (t.diff >= 0 ? "tăng " : "giảm ") + Fmt.money(abs(t.diff)) + " so với " + r.baseLabel : "chưa có kỳ so sánh")")
                 .font(.footnote)
                 .foregroundStyle(.white.opacity(0.85))
-            Text(store.role.seesWholeBranch ? "Toàn chi nhánh · chỉ tính GL 421100000" : "Dữ liệu của bạn · chỉ tính GL 421100000")
+            Text((store.role.seesWholeBranch ? "Toàn chi nhánh" : "Dữ liệu của bạn") + " · " + PeriodID.dataLabel(r.periodID) + " · chỉ tính GL 421100000")
                 .font(.caption)
                 .foregroundStyle(.white.opacity(0.7))
             KPIGrid {

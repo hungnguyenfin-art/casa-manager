@@ -45,6 +45,20 @@ do $$ begin
   raise exception 'KIỂM TRA THẤT BẠI: phải lỗi khoá ngoại';
 exception when foreign_key_violation then null; end $$;
 select pg_temp.check(not exists (select 1 from public.reporting_periods where id = '2026-11'), 'lỗi giữa chừng không để lại kỳ dở dang');
+-- Bản số liệu theo ngày: hai ngày trong cùng tháng cùng tồn tại, cùng ngày thì thay
+select public.import_period('{"id":"2026-11-05","unit":"dong","file":"n05","rows":[{"mis":"D01800420","cif":"C2","gl":"421100000","end":1}]}'::jsonb);
+select public.import_period('{"id":"2026-11-28","unit":"dong","file":"n28","rows":[{"mis":"D01800420","cif":"C2","gl":"421100000","end":2}]}'::jsonb);
+select public.import_period('{"id":"2026-11-28","unit":"dong","file":"n28b","rows":[{"mis":"D01800420","cif":"C2","gl":"421100000","end":3}]}'::jsonb);
+select pg_temp.check((select count(*) from public.reporting_periods where id like '2026-11%') = 2, 'giữ 2 bản ngày trong tháng 11');
+select pg_temp.check((select casa_end from public.casa_records where period_id = '2026-11-28') = 3, 'nhập lại cùng ngày thì thay bản cũ');
+do $$ begin
+  perform public.import_period('{"id":"2026-11-5","unit":"dong","file":"x","rows":[]}'::jsonb);
+  raise exception 'KIỂM TRA THẤT BẠI: mã ngày sai định dạng phải bị từ chối';
+exception when raise_exception then
+  if sqlerrm like 'KIỂM TRA%' then raise; end if;
+end $$;
+select pg_temp.check(true, 'mã bản sai định dạng bị từ chối');
+delete from public.reporting_periods where id like '2026-11%';
 reset role;
 
 -- STAFF chỉ thấy khách hàng của mình

@@ -29,14 +29,19 @@ struct DataView: View {
                     .foregroundStyle(.secondary)
             }
 
-            Section {
-                if store.periods.isEmpty {
-                    Text("Chưa có kỳ nào.").foregroundStyle(.secondary)
+            if store.periods.isEmpty {
+                Section("Lịch sử nhập theo ngày") {
+                    Text("Chưa có bản nào.").foregroundStyle(.secondary)
                 }
-                ForEach(store.periods.reversed()) { p in
+            }
+            ForEach(store.months.reversed(), id: \.self) { m in
+                let snaps = store.snapshots(inMonth: m)
+                Section {
+                ForEach(Array(snaps.enumerated()), id: \.element.id) { i, p in
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            Text(p.label).font(.subheadline.weight(.semibold))
+                            Text(PeriodID.dayLabel(p.id)).font(.subheadline.weight(.semibold))
+                            if i == 0 { Chip(text: "Dùng cho báo cáo", color: Theme.up, background: Theme.upSoft) }
                             if p.isDemo { Chip(text: "DEMO", color: Color(hex: 0x2A1A00), background: Theme.gold) }
                             Spacer()
                             Text("\(Fmt.int(p.rows.count)) dòng").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
@@ -45,17 +50,22 @@ struct DataView: View {
                         Text("Nhập lúc \(p.importedAt) · đơn vị nguồn \(p.unit == .dong ? "đồng" : "triệu đồng") · loại bỏ \(p.excluded) dòng")
                             .font(.caption2).foregroundStyle(.secondary)
                     }
+                    .opacity(i == 0 ? 1 : 0.75)
                     .swipeActions {
                         Button(role: .destructive) { pendingDelete = p } label: { Label("Xoá", systemImage: "trash") }
                     }
                     .contextMenu {
-                        Button(role: .destructive) { pendingDelete = p } label: { Label("Xoá kỳ này", systemImage: "trash") }
+                        Button(role: .destructive) { pendingDelete = p } label: { Label("Xoá bản này", systemImage: "trash") }
                     }
                 }
-            } header: {
-                Text("Lịch sử kỳ báo cáo (\(store.periods.count))")
-            } footer: {
-                Text(store.isDemoMode ? "Chế độ DEMO: dữ liệu lưu trên máy này." : "Dữ liệu lưu trên máy chủ Supabase, phân quyền bằng Row Level Security.")
+                } header: {
+                    Text("\(PeriodID.label(m)) · \(snaps.count) bản")
+                } footer: {
+                    if m == store.months.first {
+                        Text("Mỗi lần tải file lên tạo một bản theo ngày tải lên. Báo cáo tháng dùng bản mới nhất; biến động so với bản mới nhất của tháng trước. "
+                             + (store.isDemoMode ? "Chế độ DEMO: dữ liệu lưu trên máy này." : "Dữ liệu lưu trên Supabase, phân quyền bằng Row Level Security."))
+                    }
+                }
             }
 
             Section("Công cụ") {
@@ -74,12 +84,14 @@ struct DataView: View {
         .fileImporter(isPresented: $showRestorePicker, allowedContentTypes: [.json]) { result in
             handleRestorePick(result)
         }
-        .alert("Xoá kỳ báo cáo?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+        .alert("Xoá bản số liệu?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
                presenting: pendingDelete) { p in
-            Button("Xoá kỳ", role: .destructive) { Task { await delete(p) } }
+            Button("Xoá bản này", role: .destructive) { Task { await delete(p) } }
             Button("Huỷ", role: .cancel) {}
         } message: { p in
-            Text("Xoá toàn bộ dữ liệu \(p.label). Không thể hoàn tác — nên sao lưu trước.")
+            let snaps = store.snapshots(inMonth: PeriodID.month(of: p.id))
+            let fallback = snaps.first?.id == p.id && snaps.count > 1 ? " Báo cáo \(p.label) sẽ chuyển sang dùng bản \(PeriodID.dayLabel(snaps[1].id))." : ""
+            Text("Xoá bản \(PeriodID.dayLabel(p.id)) của \(p.label).\(fallback) Không thể hoàn tác — nên sao lưu trước.")
         }
         .alert("Nạp dữ liệu DEMO?", isPresented: $confirmDemo) {
             Button("Nạp DEMO") { Task { await loadDemo() } }
@@ -170,7 +182,7 @@ struct ImportFlowView: View {
                 Task { await pick(result) }
             }
             .alert("Xác nhận nhập dữ liệu", isPresented: $confirmImport) {
-                Button(existing == nil ? "Nhập dữ liệu" : "Ghi đè kỳ này", role: existing == nil ? nil : ButtonRole.destructive) {
+                Button(existing == nil ? "Nhập dữ liệu" : "Thay bản hôm nay", role: existing == nil ? nil : ButtonRole.destructive) {
                     Task { await commit() }
                 }
                 Button("Huỷ", role: .cancel) {}
@@ -186,9 +198,11 @@ struct ImportFlowView: View {
 
     private var confirmMessage: String {
         guard let r = model.result else { return "" }
-        var s = "Nhập \(r.rows.count) dòng hợp lệ vào \(PeriodID.label(model.periodID)) (đơn vị nguồn: \(model.unit == .dong ? "đồng" : "triệu đồng"))."
+        var s = "Nhập \(r.rows.count) dòng hợp lệ thành bản số liệu ngày \(PeriodID.dayLabel(model.periodID)) của \(PeriodID.label(model.periodID)) (đơn vị nguồn: \(model.unit == .dong ? "đồng" : "triệu đồng")). Báo cáo tháng sẽ dùng bản này."
         if r.stats.err + r.stats.dup > 0 { s += "\n\(r.stats.err) dòng lỗi và \(r.stats.dup) dòng trùng sẽ KHÔNG được nhập." }
-        if let e = existing { s += "\n\(e.label) đã có dữ liệu (\(e.rows.count) dòng, nhập lúc \(e.importedAt)). Dữ liệu cũ của kỳ này sẽ bị thay thế; các kỳ khác giữ nguyên." }
+        let others = store.snapshots(inMonth: PeriodID.month(of: model.periodID)).filter { $0.id != model.periodID }
+        if !others.isEmpty { s += "\nGiữ nguyên \(others.count) bản đã nhập trước trong tháng (\(others.map { PeriodID.dayLabel($0.id) }.joined(separator: ", ")))." }
+        if let e = existing { s += "\nHôm nay đã nhập một bản lúc \(e.importedAt) (\(e.rows.count) dòng). Bản đó sẽ được thay bằng bản này; các ngày khác giữ nguyên." }
         return s
     }
 
@@ -215,19 +229,19 @@ struct ImportFlowView: View {
 
     @ViewBuilder
     private var chooseStep: some View {
-        Section("Kỳ báo cáo") {
-            Picker("Tháng", selection: $model.month) {
-                ForEach(1...12, id: \.self) { Text("Tháng \($0)").tag($0) }
-            }
-            Picker("Năm", selection: $model.year) {
-                ForEach((2020...2035).reversed(), id: \.self) { Text(String($0)).tag($0) }
-            }
+        Section {
+            LabeledContent("Ngày báo cáo", value: PeriodID.dayLabel(model.periodID))
+            LabeledContent("Thuộc tháng", value: PeriodID.label(model.periodID))
             Picker("Đơn vị số tiền trong file", selection: $model.unit) {
                 ForEach(SourceUnit.allCases, id: \.self) { Text($0.title).tag($0) }
             }
-            if let e = existing {
-                MessageBox(text: "\(e.label) đã có dữ liệu. Nhập tiếp sẽ ghi đè kỳ này (ứng dụng sẽ hỏi lại).", kind: .warn)
+            if existing != nil {
+                MessageBox(text: "Hôm nay đã nhập một bản. Nhập tiếp sẽ thay bản hôm nay (ứng dụng sẽ hỏi lại); các ngày khác giữ nguyên.", kind: .warn)
             }
+        } header: {
+            Text("Bản số liệu")
+        } footer: {
+            Text("Ngày báo cáo luôn là ngày tải lên. Mỗi ngày một bản; báo cáo tháng dùng bản mới nhất trong tháng.")
         }
         Section {
             Button {
@@ -316,7 +330,7 @@ struct ImportFlowView: View {
                 } label: {
                     HStack {
                         if importing { ProgressView() }
-                        Text("Nhập \(r.rows.count) dòng vào \(PeriodID.label(model.periodID))").fontWeight(.semibold)
+                        Text("Nhập \(r.rows.count) dòng — bản ngày \(PeriodID.dayLabel(model.periodID))").fontWeight(.semibold)
                     }
                 }
                 .disabled(importing || r.rows.isEmpty)
@@ -340,7 +354,7 @@ struct ImportFlowView: View {
         importing = true
         defer { importing = false }
         do {
-            try await store.importPeriod(id: model.periodID, unit: model.unit, fileName: model.fileName, result: r)
+            try await store.importPeriod(unit: model.unit, fileName: model.fileName, result: r)
             dismiss()
         } catch {
             self.error = error.localizedDescription

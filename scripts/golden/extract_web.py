@@ -10,5 +10,5 @@ code = (grab('const EMP0=', 'const VIEWS=') + grab('const norm=', 'let BL=') + g
         + "const nowStr=()=>'x';\n" + grab('const glNorm=', '/* Lưu trữ') + grab('const FIELDS=', 'async function readWorkbook')
         + grab('function validate(', '/* ============ THÀNH PHẦN'))
 out = Path(__file__).with_name("web.js")
-out.write_text(code + "\nmodule.exports={EMP0,norm,fm,fs,fp,plabel,short,prevOf,glNorm,FIELDS,guessMap,findHeader,parseNum,validate,compute,topAbs,rng,demoPeriods};\n", encoding="utf-8")
+out.write_text(code + "\nmodule.exports={EMP0,norm,fm,fs,fp,plabel,short,prevOf,mkey,months,snapOf,prevSnap,dlabel,glNorm,FIELDS,guessMap,findHeader,parseNum,validate,compute,topAbs,rng,demoPeriods};\n", encoding="utf-8")
 print("Đã tạo", out)

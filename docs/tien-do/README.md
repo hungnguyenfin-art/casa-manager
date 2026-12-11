@@ -4,3 +4,4 @@
 |---|---|---|---|
 | 01 | [Chuẩn bị App Store: kế hoạch, Capacitor, Codemagic, website, thư viện offline](01-chuan-bi-app-store.md) | Mục 2.7–2.9, 3, 4 | Xong phần repo; chờ quyết định mục 1 |
 | 02 | [App iOS native SwiftUI + Supabase](02-ios-native.md) | Mục 2–3 | Xong code; core + RLS đã test; chờ build Xcode |
+| 03 | [Nhập theo ngày, báo cáo tháng dùng bản mới nhất](03-nhap-theo-ngay.md) | Yêu cầu 11/12 | Xong web + iOS + Supabase |
