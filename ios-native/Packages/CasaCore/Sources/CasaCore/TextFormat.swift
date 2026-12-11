@@ -146,6 +146,18 @@ public enum PeriodID {
         periods.last { month(of: $0.id) < m }
     }
 
+    /// Bản đứng ngay trước bản `id` (danh sách sắp tăng dần) – giống `prevOf` của web.
+    public static func before(_ id: String, of periods: [Period]) -> Period? {
+        periods.last { $0.id < id }
+    }
+
+    /// Mốc "kỳ trước" của báo cáo tháng `m`: file tải lên ngay trước bản đang dùng (có thể cùng tháng).
+    /// Giống `prevSnap` của web.
+    public static func base(forMonth m: String, of periods: [Period]) -> Period? {
+        if let c = latest(inMonth: m, of: periods) { return before(c.id, of: periods) }
+        return latest(before: m, of: periods)
+    }
+
     /// Các bản trong một tháng, mới nhất trước.
     public static func snapshots(inMonth m: String, of periods: [Period]) -> [Period] {
         periods.filter { month(of: $0.id) == m }.reversed()

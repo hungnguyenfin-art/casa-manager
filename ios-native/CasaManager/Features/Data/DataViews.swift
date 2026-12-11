@@ -62,7 +62,7 @@ struct DataView: View {
                     Text("\(PeriodID.label(m)) · \(snaps.count) bản")
                 } footer: {
                     if m == store.months.first {
-                        Text("Mỗi file là một bản theo ngày dữ liệu (cột 5 của file). Báo cáo tháng dùng bản mới nhất; biến động so với bản mới nhất của tháng trước. "
+                        Text("Mỗi file là một bản theo ngày báo cáo (câu “Đến ngày …” trong file). Báo cáo tháng dùng bản mới nhất; kỳ trước là file tải lên ngay trước đó. "
                              + (store.isDemoMode ? "Chế độ DEMO: dữ liệu lưu trên máy này." : "Dữ liệu lưu trên Supabase, phân quyền bằng Row Level Security."))
                     }
                 }

@@ -8,7 +8,7 @@
 ## Quy tắc
 - Mỗi file tạo **một bản** mã `YYYY-MM-DD` = **ngày dữ liệu ở cột 5 (cột E)**. Ngày lặp lại trên mọi dòng của cột 5. Nhận số ngày Excel (ô định dạng ngày), `dd/mm/yyyy`, `dd/mm/yy` (cả `-` `.`), `yyyy-mm-dd`, `yyyymmdd`, `dd-MON-yy(yy)` (vd `30-NOV-26`, `30NOV2026`), bỏ phần giờ. Quét cả cột, lấy ngày xuất hiện nhiều nhất (bằng nhau lấy ngày sau); có nhiều ngày thì cảnh báo; ngày sau hôm nay thì cảnh báo; **không có ngày thì chặn nhập**.
 - Cùng ngày dữ liệu nhập lại: thay bản của ngày đó (hỏi xác nhận). Các ngày khác trong tháng giữ nguyên.
-- Báo cáo, xuất file chọn theo **tháng**, dùng **bản mới nhất** trong tháng. Biến động so với bản mới nhất của tháng trước gần nhất.
+- Báo cáo, xuất file chọn theo **tháng**, dùng **bản mới nhất** trong tháng. Biến động so với **file tải lên ngay trước đó** (cập nhật 11/12/2026 21:10; trước đây so với bản mới nhất của tháng trước).
 - Dữ liệu cũ mã `YYYY-MM` (kể cả DEMO) đọc như bản "cả tháng", xếp trước các bản theo ngày của cùng tháng.
 - File dữ liệu 30/11 tải lên ngày 11/12 vẫn thuộc **tháng 11** (đã thử).
 
@@ -33,6 +33,9 @@
 
 ## Báo cáo chuyên viên: so sánh 3 kỳ (11/12/2026, 21:00)
 - Nhãn "CASA kỳ trước" → **"CASA ngày 30/11/2026"** (ngày của bản dùng làm mốc). Chênh lệch ghi "CK − ngày 30/11/2026".
-- Thêm cột **kỳ thứ 3**: bản mới nhất của tháng liền trước kỳ trước (vd 31/10/2026). Không có dữ liệu tháng đó thì không hiện cột; khách hàng không có ở kỳ đó hiện "—" (không tự tạo số).
+- Thêm cột **kỳ thứ 3**: file tải lên ngay trước kỳ trước (vd đang xem 11/12, kỳ trước 05/12 thì kỳ thứ 3 là 30/11). Không có file đó thì không hiện cột; khách hàng không có ở kỳ đó hiện "—" (không tự tạo số).
 - Cột CASA CK ghi kèm ngày của bản hiện tại. iOS: thẻ KPI thêm kỳ thứ 3, mỗi dòng khách hàng có dòng phụ "31/10/2026: … · 30/11/2026: …".
 - Kiểm thử: web Playwright 3 file (31/10, 30/11, 11/12) ra đúng 3 cột; iOS 45/45 test đạt.
+
+## Kỳ trước = file tải lên ngay trước đó (11/12/2026, 21:10)
+- "CASA kỳ trước" lấy từ file có ngày báo cáo liền trước bản đang xem, kể cả cùng tháng (vd 11/12 so với 05/12). Áp dụng cho mọi màn hình và file xuất. Web Playwright (30/11, 05/12, 11/12) và iOS 45/45 test đạt.

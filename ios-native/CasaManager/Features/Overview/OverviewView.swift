@@ -48,7 +48,7 @@ struct OverviewView: View {
                 if r.isDemo { DemoBanner() }
                 hero(r)
                 if r.noBase {
-                    MessageBox(text: "Kỳ này là kỳ đầu tiên trong lịch sử nên chưa có kỳ trước để tính biến động. Hãy nhập thêm tháng liền trước.", kind: .warn)
+                    MessageBox(text: "Kỳ này là kỳ đầu tiên trong lịch sử nên chưa có kỳ trước để tính biến động. Hãy nhập thêm file của ngày trước đó.", kind: .warn)
                 }
                 chartsSection(r)
                 if store.role.seesWholeBranch { ranking(r) }

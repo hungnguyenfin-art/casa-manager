@@ -263,7 +263,8 @@ const prevOf=(ps,id)=>{let r=null;for(const p of ps)if(p.id<id)r=p;return r};
 const mkey=id=>String(id).slice(0,7);
 const months=ps=>[...new Set(ps.map(p=>mkey(p.id)))].sort();
 const snapOf=(ps,m)=>{let r=null;for(const p of ps)if(mkey(p.id)===m)r=p;return r};
-const prevSnap=(ps,m)=>{let r=null;for(const p of ps)if(mkey(p.id)<m)r=p;return r};
+// Mốc "kỳ trước" của tháng m = file tải lên ngay trước bản đang dùng (bản mới nhất của tháng m), có thể cùng tháng
+const prevSnap=(ps,m)=>{const c=snapOf(ps,m);if(c)return prevOf(ps,c.id);let r=null;for(const p of ps)if(mkey(p.id)<m)r=p;return r};
 const dlabel=id=>String(id).length>7?`${id.slice(8,10)}/${id.slice(5,7)}/${id.slice(0,4)}`:"cả tháng";
 /* Ngày dữ liệu nằm ở cột thứ 5 (cột E), lặp lại trên mọi dòng. Nhận: số ngày Excel, dd/mm/yyyy, dd/mm/yy, yyyy-mm-dd, yyyymmdd, dd-MON-yy(yy) (vd 30-NOV-26). */
 const DATE_COL=4;
@@ -441,7 +442,7 @@ function Overview({P,calc,name,role,onPick}){
  const {tot,staff}=calc;const rank=[...staff].sort((a,b)=>b.end-a.end);
  return html`<section className="hero"><div><h1>CASA ${plabel(P.id)}: ${fm(tot.end)} triệu đồng cuối kỳ${Number.isFinite(tot.diff)?`, ${tot.diff>=0?"tăng":"giảm"} ${fm(Math.abs(tot.diff))} so với ${BL}`:", chưa có kỳ trước để so sánh"}</h1><p>${role==="STAFF"?"Phạm vi: dữ liệu của bạn":"Phạm vi: toàn chi nhánh"} · Chỉ tính tiền gửi KKH · Đơn vị: triệu đồng ${P.isDemo?"· DỮ LIỆU DEMO":""}</p></div>
  <div className="kpis"><${Kpi} l="Tổng số khách hàng" v=${tot.n.toLocaleString("vi-VN")} s="khách hàng KKH"/><${Kpi} l=${"Tổng "+BL} v=${fm(tot.avg)} s="triệu đồng"/><${Kpi} l="Tổng CASA cuối kỳ" v=${fm(tot.end)} s="triệu đồng"/><${Kpi} l=${"Chênh lệch CK − "+BS} v=${fs(tot.diff)} c=${cls(tot.diff)} s="triệu đồng"/><${Kpi} l="Tỷ lệ tăng trưởng" v=${fp(tot.g)} c=${cls(tot.g)} s=${"(CK − "+BS+") / "+BS}/></div></section>
- ${calc.noBase&&html`<p className="msg warn">Kỳ này là kỳ đầu tiên trong lịch sử nên chưa có kỳ trước để tính biến động. Hãy nhập thêm tháng liền trước.</p>`}
+ ${calc.noBase&&html`<p className="msg warn">Kỳ này là kỳ đầu tiên trong lịch sử nên chưa có kỳ trước để tính biến động. Hãy nhập thêm file của ngày trước đó.</p>`}
  <div className="grid2"><div className="card"><header><h3>${BL} và cuối kỳ theo chuyên viên</h3><span className="mute">triệu đồng</span></header><${PairBars} staff=${rank} name=${name}/></div>
  <div className="card"><header><h3>Tăng giảm CASA theo chuyên viên</h3><span className="mute">CK − ${BS}, triệu đồng</span></header><${DivBars} items=${[...staff].sort((a,b)=>b.diff-a.diff)} label=${s=>short(name(s.mis))}/></div></div>
  ${role!=="STAFF"&&html`<div className="card"><header><h3>Xếp hạng CASA theo chuyên viên</h3><span className="mute">sắp theo CASA cuối kỳ</span></header><div className="scroll"><table className="stack"><thead><tr><th>Hạng</th><th>Chuyên viên</th><th className="num">Số KH</th><th className="num">${BL}</th><th className="num">CASA CK</th><th className="num">Chênh lệch</th><th className="num">Tăng trưởng</th></tr></thead><tbody>
@@ -508,7 +509,7 @@ function DataManager({emps,periods,onImport,onDelete,onDemo,onBackup,onRestore,t
   <div className="row"><button className="btn ghost" onClick=${()=>setStage(1)}>Quay lại ghép cột</button><button className="btn" onClick=${commit}>Nhập ${res.rows.length} dòng — bản ngày ${pid?dlabel(pid):"?"}</button></div></div>`}
  </div>
  <div className="card"><header><h2>Lịch sử nhập theo ngày</h2><span className="mute">${periods.length} bản · ${months(periods).length} tháng · lưu trên trình duyệt này</span></header>
- <p className="mute" style=${{margin:"-4px 0 12px",fontSize:13}}>Mỗi file là một bản theo <b>ngày báo cáo</b> (câu “Đến ngày …” trong file). Báo cáo của mỗi tháng dùng <b>bản mới nhất</b> trong tháng; biến động so với bản mới nhất của tháng trước.</p>
+ <p className="mute" style=${{margin:"-4px 0 12px",fontSize:13}}>Mỗi file là một bản theo <b>ngày báo cáo</b> (câu “Đến ngày …” trong file). Báo cáo của mỗi tháng dùng <b>bản mới nhất</b> trong tháng; kỳ trước là <b>file tải lên ngay trước đó</b> (ngày báo cáo liền trước).</p>
  ${periods.length?html`<div className="scroll"><table className="stack"><thead><tr><th>Ngày số liệu</th><th>Tháng</th><th>Nguồn</th><th className="num">Số dòng</th><th className="num">Loại bỏ</th><th>Đơn vị</th><th>Thời điểm nhập</th><th></th></tr></thead><tbody>
   ${[...months(periods)].reverse().map(m=>{const snaps=periods.filter(p=>mkey(p.id)===m).reverse();return snaps.map((p,i)=>html`<tr key=${p.id} style=${i===0?{}:{opacity:.75}}><td><b>${dlabel(p.id)}</b> ${i===0?html`<span className="chip up">Dùng cho báo cáo</span>`:""} ${p.isDemo&&html`<span className="chip demo">DEMO</span>`}</td><td>${plabel(p.id)}</td><td>${p.fileName}</td><td className="num">${p.rows.length}</td><td className="num">${p.excluded||0}</td><td>${p.unit==="dong"?"Đồng":"Triệu đồng"}</td><td>${p.importedAt}</td><td><button className="btn ghost" onClick=${()=>ask({title:"Xoá bản số liệu?",danger:true,ok:"Xoá bản này",onOk:()=>onDelete(p.id),body:html`<p>Xoá bản ${dlabel(p.id)} của ${plabel(p.id)} khỏi trình duyệt này. ${i===0&&snaps.length>1?`Báo cáo ${plabel(p.id)} sẽ chuyển sang dùng bản ${dlabel(snaps[1].id)}.`:""} Không thể hoàn tác — nên sao lưu trước.</p>`})}>Xoá</button></td></tr>`)})}</tbody></table></div>`:html`<p className="mute">Chưa có bản nào.</p>`}
  <div className="row" style=${{marginTop:14}}><button className="btn ghost" onClick=${onDemo}>Nạp dữ liệu DEMO (2 kỳ)</button><button className="btn ghost" onClick=${()=>sampleFile(emps).catch(e=>toast(e.message,1))}>Tải file mẫu DEMO (.xlsx)</button><button className="btn ghost" onClick=${onBackup}>Sao lưu (.json)</button><button className="btn ghost" onClick=${()=>restRef.current.click()}>Khôi phục từ sao lưu</button><input ref=${restRef} type="file" accept=".json" hidden onChange=${e=>{onRestore(e.target.files[0]);e.target.value=""}}/></div>
@@ -523,8 +524,8 @@ async function sampleFile(emps){const R=rng(7);const H=["AC1_SEGMT","AC1_SEGMT_D
 function StaffReport({P,periods,emps,name,role,me,onPick}){
  const [mis,setMis]=useState(role==="STAFF"?me:emps[0]?.mis);const [q,setQ]=useState("");const [dir,setDir]=useState("all");const [ord,setOrd]=useState("abs");
  const sel=role==="STAFF"?me:mis;const prev=P?prevSnap(periods,mkey(P.id)):null;const calc=useMemo(()=>compute(P,sel,prev),[P,sel,prev]);setLbl(calc);
- // Kỳ thứ 3 để so sánh: bản mới nhất của tháng liền trước kỳ trước (chỉ hiện khi có dữ liệu thật, không tự tạo số)
- const prev2=prev&&!calc?.hasAvg?prevSnap(periods,mkey(prev.id)):null;
+ // Kỳ thứ 3 để so sánh: file tải lên ngay trước kỳ trước (chỉ hiện khi có dữ liệu thật, không tự tạo số)
+ const prev2=prev&&!calc?.hasAvg?prevOf(periods,prev.id):null;
  const c3=useMemo(()=>prev2?compute(prev2,sel,null):null,[prev2,sel]);
  const m3=useMemo(()=>c3?new Map(c3.customers.map(c=>[c.mis+"|"+c.cif,c.end])):null,[c3]);
  const extra=c3?{label:casaLbl(prev2.id),get:c=>m3.has(c.mis+"|"+c.cif)?m3.get(c.mis+"|"+c.cif):null}:null;

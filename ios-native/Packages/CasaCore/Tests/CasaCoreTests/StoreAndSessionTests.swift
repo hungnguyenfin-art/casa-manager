@@ -138,11 +138,13 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(store.report()?.totals.end, 2000)
         XCTAssertEqual(store.report()?.totals.diff, 500)
         XCTAssertEqual(store.report()?.baseLabel, "CASA ngày 28/11/2026")
-        XCTAssertNil(store.earlierSnapshot(), "chưa có tháng trước nữa thì không có cột thứ 3")
+        XCTAssertNil(store.earlierSnapshot(), "chưa có file trước nữa thì không có cột thứ 3")
 
         try await store.importPeriod(dataDate: "2026-12-11", unit: .dong, fileName: "dec11", result: file(2e9))
         XCTAssertEqual(store.report()?.totals.end, 2500, "báo cáo tháng dùng bản mới nhất")
-        XCTAssertEqual(store.report()?.totals.diff, 1000, "so với bản mới nhất của tháng trước")
+        XCTAssertEqual(store.report()?.totals.diff, 500, "kỳ trước = file tải lên ngay trước (02/12)")
+        XCTAssertEqual(store.report()?.baseLabel, "CASA ngày 02/12/2026")
+        XCTAssertEqual(store.earlierSnapshot()?.periodID, "2026-11-28", "kỳ thứ 3 = file trước nữa")
         XCTAssertEqual(store.snapshots(inMonth: "2026-12").map(\.id), ["2026-12-11", "2026-12-02"], "giữ cả hai bản")
 
         try await store.importPeriod(dataDate: "2026-12-11", unit: .dong, fileName: "dec11b", result: file(3e9))
@@ -322,8 +324,13 @@ final class ThreePeriodTests: XCTestCase {
         XCTAssertEqual(PeriodID.casaLabel("2026-10-31"), "CASA ngày 31/10/2026")
         // Kỳ thứ 3 = bản mới nhất của tháng liền trước kỳ trước
         let periods = [oct, nov, dec]
-        let prev = PeriodID.latest(before: "2026-12", of: periods)
+        let prev = PeriodID.base(forMonth: "2026-12", of: periods)
         XCTAssertEqual(prev?.id, "2026-11-30")
-        XCTAssertEqual(PeriodID.latest(before: PeriodID.month(of: prev!.id), of: periods)?.id, "2026-10-31")
+        XCTAssertEqual(PeriodID.before(prev!.id, of: periods)?.id, "2026-10-31")
+        // Có thêm file ngày 05/12 → kỳ trước của tháng 12 là 05/12, kỳ thứ 3 là 30/11
+        let dec5 = period("2026-12-05", [1800, 600, 350])
+        let ps2 = [oct, nov, dec5, dec]
+        XCTAssertEqual(PeriodID.base(forMonth: "2026-12", of: ps2)?.id, "2026-12-05")
+        XCTAssertEqual(PeriodID.before("2026-12-05", of: ps2)?.id, "2026-11-30")
     }
 }

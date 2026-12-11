@@ -52,7 +52,7 @@ public final class CasaStore {
     public func period(_ id: String) -> Period? { periods.first { $0.id == id } }
 
     /// Mốc so sánh của một tháng: bản mới nhất của tháng trước gần nhất.
-    public func previous(ofMonth m: String) -> Period? { PeriodID.latest(before: m, of: periods) }
+    public func previous(ofMonth m: String) -> Period? { PeriodID.base(forMonth: m, of: periods) }
 
     /// Báo cáo của một tháng (bản mới nhất trong tháng) trong phạm vi được phép xem (có bộ nhớ đệm).
     /// `periodID` là tháng "YYYY-MM" (mặc định: tháng đang xem).
@@ -68,7 +68,7 @@ public final class CasaStore {
         return r
     }
 
-    /// Kỳ thứ 3 để so sánh trong báo cáo chuyên viên: bản mới nhất của tháng liền trước kỳ trước
+    /// Kỳ thứ 3 để so sánh trong báo cáo chuyên viên: file tải lên ngay trước kỳ trước
     /// (giống bản web). `nil` nếu chưa có dữ liệu đó – không tự tạo số.
     public struct EarlierSnapshot: Sendable {
         public let periodID: String
@@ -83,7 +83,7 @@ public final class CasaStore {
         let month = PeriodID.month(of: periodID ?? currentPeriodID)
         guard let p = latest(inMonth: month), p.hasAvg == false,
               let prev = previous(ofMonth: month),
-              let p2 = previous(ofMonth: PeriodID.month(of: prev.id)) else { return nil }
+              let p2 = PeriodID.before(prev.id, of: periods) else { return nil }
         let scope: String? = role == .staff ? viewScopeMis : mis
         let r = Calculator.compute(p2, mis: scope, previous: nil)
         return EarlierSnapshot(periodID: p2.id, label: PeriodID.casaLabel(p2.id), total: r.totals.end,

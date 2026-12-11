@@ -88,7 +88,7 @@ final class TextAndNumberTests: XCTestCase {
         for case let row as [Any] in g["latest"] as! [Any] {
             let m = row[0] as! String
             XCTAssertEqual(PeriodID.latest(inMonth: m, of: ps)?.id, row[1] as? String, "bản dùng cho \(m)")
-            XCTAssertEqual(PeriodID.latest(before: m, of: ps)?.id, row[2] as? String, "mốc so sánh của \(m)")
+            XCTAssertEqual(PeriodID.base(forMonth: m, of: ps)?.id, row[2] as? String, "mốc so sánh của \(m)")
         }
         for case let pair as [String] in g["dlabel"] as! [Any] { XCTAssertEqual(PeriodID.dayLabel(pair[0]), pair[1]) }
         for case let pair as [String] in g["plabel"] as! [Any] { XCTAssertEqual(PeriodID.label(pair[0]), pair[1]) }
