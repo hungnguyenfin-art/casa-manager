@@ -1,0 +1,84 @@
+# Tự kiểm tra app iOS native mỗi lần đẩy code:
+#   1. CasaCore (logic tính CASA, đọc/ghi Excel, Supabase client) – swift test trên Linux (rẻ, nhanh)
+#   2. Supabase – schema + migrations + bộ test phân quyền RLS trên Postgres 16
+#   3. App SwiftUI – xcodebuild build + test trên iOS Simulator (máy macOS của GitHub)
+# Repo riêng tư: máy macOS tính phút x10, nên job 3 chỉ chạy khi thư mục ios-native/ thay đổi.
+name: iOS native
+
+on:
+  push:
+    branches: [main]
+    paths: ["ios-native/**", "supabase/**", ".github/workflows/ios-native.yml"]
+  pull_request:
+    paths: ["ios-native/**", "supabase/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: ios-native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core-linux:
+    name: CasaCore (swift test, Linux)
+    runs-on: ubuntu-24.04
+    container: swift:6.2
+    steps:
+      - uses: actions/checkout@v4
+      - name: swift test
+        working-directory: ios-native/Packages/CasaCore
+        run: swift test
+
+  supabase-rls:
+    name: Supabase schema + RLS
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Chạy test RLS
+        env:
+          PGHOST: localhost
+          PGPORT: "5432"
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: ./supabase/tests/run_tests.sh
+
+  app-simulator:
+    name: App SwiftUI (iOS Simulator)
+    runs-on: macos-15
+    needs: core-linux
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Chọn simulator iPhone
+        id: sim
+        run: |
+          xcodebuild -version
+          SIM_ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print(next(x['udid'] for k,v in sorted(d.items(), reverse=True) if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
+          echo "id=$SIM_ID" >> "$GITHUB_OUTPUT"
+      - name: Build + test
+        working-directory: ios-native
+        run: |
+          set +e
+          xcodebuild test \
+            -project CasaManager.xcodeproj -scheme CasaManager \
+            -destination "id=${{ steps.sim.outputs.id }}" \
+            -resultBundlePath "$RUNNER_TEMP/CasaManager.xcresult" \
+            CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/xcodebuild.log" 2>&1
+          status=$?
+          grep -E "error:|Test Suite '.*' (passed|failed)|Executed|\*\* (BUILD|TEST)" "$RUNNER_TEMP/xcodebuild.log" | tail -60
+          exit $status
+      - name: Lưu kết quả
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-results
+          path: |
+            ${{ runner.temp }}/xcodebuild.log
+            ${{ runner.temp }}/CasaManager.xcresult

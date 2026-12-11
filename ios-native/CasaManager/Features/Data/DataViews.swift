@@ -1,0 +1,388 @@
+import SwiftUI
+import UniformTypeIdentifiers
+import CasaCore
+
+/// B. QUẢN LÝ DỮ LIỆU (chỉ ADMIN)
+struct DataView: View {
+    @Environment(CasaStore.self) private var store
+    @State private var showImport = false
+    @State private var showRestorePicker = false
+    @State private var pendingDelete: Period?
+    @State private var pendingRestore: BackupFile?
+    @State private var confirmDemo = false
+    @State private var share: SharedFile?
+    @State private var error: String?
+    @State private var success = 0
+    @State private var busy = false
+
+    var body: some View {
+        List {
+            Section {
+                Button {
+                    showImport = true
+                } label: {
+                    Label("Nhập file Excel / CSV", systemImage: "square.and.arrow.down.on.square")
+                        .font(.headline)
+                }
+                Text("Chỉ tính dòng có GL 421100000. CASA cuối kỳ lấy cột Số tiền nguyên tệ; cán bộ nhận diện theo MISCODE (AC1_SEGMT).")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
+                if store.periods.isEmpty {
+                    Text("Chưa có kỳ nào.").foregroundStyle(.secondary)
+                }
+                ForEach(store.periods.reversed()) { p in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text(p.label).font(.subheadline.weight(.semibold))
+                            if p.isDemo { Chip(text: "DEMO", color: Color(hex: 0x2A1A00), background: Theme.gold) }
+                            Spacer()
+                            Text("\(Fmt.int(p.rows.count)) dòng").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                        Text(p.fileName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text("Nhập lúc \(p.importedAt) · đơn vị nguồn \(p.unit == .dong ? "đồng" : "triệu đồng") · loại bỏ \(p.excluded) dòng")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                    .swipeActions {
+                        Button(role: .destructive) { pendingDelete = p } label: { Label("Xoá", systemImage: "trash") }
+                    }
+                    .contextMenu {
+                        Button(role: .destructive) { pendingDelete = p } label: { Label("Xoá kỳ này", systemImage: "trash") }
+                    }
+                }
+            } header: {
+                Text("Lịch sử kỳ báo cáo (\(store.periods.count))")
+            } footer: {
+                Text(store.isDemoMode ? "Chế độ DEMO: dữ liệu lưu trên máy này." : "Dữ liệu lưu trên máy chủ Supabase, phân quyền bằng Row Level Security.")
+            }
+
+            Section("Công cụ") {
+                Button { confirmDemo = true } label: { Label("Nạp dữ liệu DEMO (2 kỳ)", systemImage: "wand.and.stars") }
+                Button { shareSample() } label: { Label("Tải file mẫu DEMO (.xlsx)", systemImage: "doc.badge.arrow.up") }
+                Button { Task { await backup() } } label: { Label("Sao lưu (.json)", systemImage: "externaldrive.badge.checkmark") }
+                Button { showRestorePicker = true } label: { Label("Khôi phục từ sao lưu", systemImage: "arrow.counterclockwise") }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("Quản lý dữ liệu")
+        .overlay { if busy { ProgressView().controlSize(.large) } }
+        .disabled(busy)
+        .sheet(isPresented: $showImport) { ImportFlowView() }
+        .sheet(item: $share) { ShareSheet(items: [$0.url]) }
+        .fileImporter(isPresented: $showRestorePicker, allowedContentTypes: [.json]) { result in
+            handleRestorePick(result)
+        }
+        .alert("Xoá kỳ báo cáo?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+               presenting: pendingDelete) { p in
+            Button("Xoá kỳ", role: .destructive) { Task { await delete(p) } }
+            Button("Huỷ", role: .cancel) {}
+        } message: { p in
+            Text("Xoá toàn bộ dữ liệu \(p.label). Không thể hoàn tác — nên sao lưu trước.")
+        }
+        .alert("Nạp dữ liệu DEMO?", isPresented: $confirmDemo) {
+            Button("Nạp DEMO") { Task { await loadDemo() } }
+            Button("Huỷ", role: .cancel) {}
+        } message: {
+            let ids = store.demoPeriodsToLoad
+            Text(ids.isEmpty ? "Các kỳ DEMO trùng kỳ dữ liệu thật — sẽ không nạp."
+                 : "Tạo \(ids.count) kỳ giả lập (\(ids.map(PeriodID.label).joined(separator: ", "))) với khách hàng “KH DEMO”. Kỳ có dữ liệu thật không bị đụng tới.")
+        }
+        .alert("Khôi phục sao lưu?", isPresented: Binding(get: { pendingRestore != nil }, set: { if !$0 { pendingRestore = nil } }),
+               presenting: pendingRestore) { f in
+            Button("Khôi phục", role: .destructive) { Task { await restore(f) } }
+            Button("Huỷ", role: .cancel) {}
+        } message: { f in
+            Text("Nạp \(f.periods.count) kỳ từ sao lưu. Kỳ trùng tháng sẽ bị thay bằng bản trong sao lưu; kỳ khác giữ nguyên.")
+        }
+        .errorAlert($error)
+        .sensoryFeedback(.success, trigger: success)
+    }
+
+    private func run(_ work: () async throws -> Void) async {
+        busy = true
+        defer { busy = false }
+        do { try await work(); success += 1 } catch { self.error = error.localizedDescription }
+    }
+
+    private func delete(_ p: Period) async { await run { try await store.deletePeriod(p.id) } }
+    private func loadDemo() async { await run { try await store.loadDemo() } }
+    private func restore(_ f: BackupFile) async { await run { try await store.restore(f) } }
+
+    private func backup() async {
+        await run {
+            let data = try await store.backupData()
+            share = try SharedFile.write(data, name: "CASA_saoluu_\(Clock.dayString()).json")
+        }
+    }
+
+    private func shareSample() {
+        do {
+            let data = try DemoData.sampleWorkbook(employees: store.employees)
+            share = try SharedFile.write(data, name: "CASA_file_mau_DEMO.xlsx")
+        } catch { self.error = error.localizedDescription }
+    }
+
+    private func handleRestorePick(_ result: Result<URL, Error>) {
+        do {
+            let url = try result.get()
+            let data = try SharedFile.read(url)
+            pendingRestore = try BackupFile.decode(data)
+        } catch {
+            self.error = "Khôi phục thất bại: \(error.localizedDescription)"
+        }
+    }
+}
+
+/// Luồng nhập 3 bước.
+struct ImportFlowView: View {
+    @Environment(CasaStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var model = ImportModel()
+    @State private var showPicker = false
+    @State private var confirmImport = false
+    @State private var error: String?
+    @State private var importing = false
+
+    private static let fileTypes: [UTType] = {
+        var t: [UTType] = [.commaSeparatedText, .plainText, .spreadsheet]
+        if let xlsx = UTType(filenameExtension: "xlsx") { t.append(xlsx) }
+        return t
+    }()
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                stepHeader
+                switch model.step {
+                case .choose: chooseStep
+                case .mapping: mappingStep
+                case .preview: previewStep
+                }
+            }
+            .navigationTitle("Nhập dữ liệu CASA")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Đóng") { dismiss() } }
+            }
+            .fileImporter(isPresented: $showPicker, allowedContentTypes: Self.fileTypes) { result in
+                Task { await pick(result) }
+            }
+            .alert("Xác nhận nhập dữ liệu", isPresented: $confirmImport) {
+                Button(existing == nil ? "Nhập dữ liệu" : "Ghi đè kỳ này", role: existing == nil ? nil : ButtonRole.destructive) {
+                    Task { await commit() }
+                }
+                Button("Huỷ", role: .cancel) {}
+            } message: {
+                Text(confirmMessage)
+            }
+            .errorAlert($error)
+            .interactiveDismissDisabled(importing)
+        }
+    }
+
+    private var existing: Period? { store.period(model.periodID) }
+
+    private var confirmMessage: String {
+        guard let r = model.result else { return "" }
+        var s = "Nhập \(r.rows.count) dòng hợp lệ vào \(PeriodID.label(model.periodID)) (đơn vị nguồn: \(model.unit == .dong ? "đồng" : "triệu đồng"))."
+        if r.stats.err + r.stats.dup > 0 { s += "\n\(r.stats.err) dòng lỗi và \(r.stats.dup) dòng trùng sẽ KHÔNG được nhập." }
+        if let e = existing { s += "\n\(e.label) đã có dữ liệu (\(e.rows.count) dòng, nhập lúc \(e.importedAt)). Dữ liệu cũ của kỳ này sẽ bị thay thế; các kỳ khác giữ nguyên." }
+        return s
+    }
+
+    private var stepHeader: some View {
+        Section {
+            HStack(spacing: Theme.Space.s) {
+                stepChip("1. Kỳ & file", .choose)
+                stepChip("2. Ghép cột", .mapping)
+                stepChip("3. Kiểm tra", .preview)
+            }
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets())
+        }
+    }
+
+    private func stepChip(_ title: String, _ s: ImportModel.Step) -> some View {
+        Text(title)
+            .font(.caption.weight(.semibold))
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .frame(maxWidth: .infinity)
+            .foregroundStyle(model.step == s ? .white : Theme.brandText)
+            .background(model.step == s ? Theme.brand : Theme.brandSoft, in: Capsule())
+    }
+
+    @ViewBuilder
+    private var chooseStep: some View {
+        Section("Kỳ báo cáo") {
+            Picker("Tháng", selection: $model.month) {
+                ForEach(1...12, id: \.self) { Text("Tháng \($0)").tag($0) }
+            }
+            Picker("Năm", selection: $model.year) {
+                ForEach((2020...2035).reversed(), id: \.self) { Text(String($0)).tag($0) }
+            }
+            Picker("Đơn vị số tiền trong file", selection: $model.unit) {
+                ForEach(SourceUnit.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            if let e = existing {
+                MessageBox(text: "\(e.label) đã có dữ liệu. Nhập tiếp sẽ ghi đè kỳ này (ứng dụng sẽ hỏi lại).", kind: .warn)
+            }
+        }
+        Section {
+            Button {
+                showPicker = true
+            } label: {
+                HStack {
+                    if model.isReading { ProgressView() }
+                    Label(model.isReading ? "Đang đọc file…" : "Chọn file Excel (.xlsx) hoặc CSV", systemImage: "doc.text.magnifyingglass")
+                }
+            }
+            .disabled(model.isReading)
+        } footer: {
+            Text("Cột bắt buộc: AC1_SEGMT (MISCODE), CIF, GL, Số tiền nguyên tệ. File .xls cũ hãy lưu lại thành .xlsx.")
+        }
+    }
+
+    @ViewBuilder
+    private var mappingStep: some View {
+        Section {
+            LabeledContent("File", value: model.fileName)
+            if let wb = model.workbook, wb.sheets.count > 1 {
+                Picker("Trang tính", selection: Binding(get: { model.sheetIndex }, set: { model.selectSheet($0) })) {
+                    ForEach(wb.sheets.indices, id: \.self) { Text(wb.sheets[$0].name).tag($0) }
+                }
+            }
+            Picker("Dòng tiêu đề", selection: Binding(get: { model.headerIndex }, set: { model.selectHeader($0) })) {
+                ForEach(0..<min(15, model.rows.count), id: \.self) { Text(model.rowPreview($0)).tag($0) }
+            }
+        } footer: {
+            Text("Ứng dụng tự nhận cột; kiểm tra lại các trường có dấu *.")
+        }
+        Section("Ghép cột") {
+            ForEach(ColumnMapper.fields, id: \.key) { f in
+                Picker(selection: Binding(get: { model.map[f.key] ?? -1 }, set: { model.map[f.key] = $0; model.result = nil })) {
+                    Text("— Không có —").tag(-1)
+                    ForEach(model.header.indices, id: \.self) { Text(model.columnTitle($0)).tag($0) }
+                } label: {
+                    Text(f.label + (f.required ? " *" : ""))
+                        .foregroundStyle(f.required && (model.map[f.key] ?? -1) < 0 ? Theme.down : .primary)
+                }
+            }
+        }
+        Section {
+            if !model.missing.isEmpty {
+                MessageBox(text: "Thiếu cột bắt buộc: \(model.missing.map(\.label).joined(separator: ", ")).", kind: .error)
+            }
+            if model.hasDuplicateColumns {
+                MessageBox(text: "Có hai trường đang ghép vào cùng một cột — hãy kiểm tra lại.", kind: .warn)
+            }
+            Button("Kiểm tra dữ liệu") { model.validate(employees: store.employees) }
+                .disabled(!model.missing.isEmpty)
+            Button("Chọn file khác", role: .destructive) { model.reset() }
+        }
+    }
+
+    @ViewBuilder
+    private var previewStep: some View {
+        if let r = model.result {
+            Section("Kết quả kiểm tra") {
+                LabeledContent("Dòng đọc được", value: Fmt.int(r.stats.total))
+                LabeledContent("Hợp lệ (GL 421100000)") { Text(Fmt.int(r.stats.valid)).foregroundStyle(Theme.up) }
+                LabeledContent("Cảnh báo", value: Fmt.int(r.stats.warn))
+                LabeledContent("Lỗi (loại bỏ)") { Text(Fmt.int(r.stats.err)).foregroundStyle(Theme.down) }
+                LabeledContent("Trùng (không cộng)") { Text(Fmt.int(r.stats.dup)).foregroundStyle(Theme.down) }
+                LabeledContent("GL khác 421100000", value: Fmt.int(r.stats.skip))
+                if r.stats.err > 0 {
+                    MessageBox(text: "Có \(r.stats.err) dòng không hợp lệ (MISCODE không có trong danh mục, thiếu CIF hoặc số tiền không đọc được). Các dòng này sẽ không được nhập.", kind: .error)
+                } else {
+                    MessageBox(text: "Không có dòng lỗi. Số liệu được giữ nguyên như file nguồn.", kind: .ok)
+                }
+            }
+            Section {
+                Picker("Lọc", selection: $model.statusFilter) {
+                    Text("Tất cả").tag(RowStatus?.none)
+                    ForEach(RowStatus.allCases, id: \.self) { Text($0.title).tag(RowStatus?.some($0)) }
+                }
+                ForEach(model.filteredStatus) { s in
+                    PreviewRow(row: s, staffName: s.mis.isEmpty ? s.staff : store.name(s.mis))
+                }
+            } header: {
+                Text("Xem trước (tối đa 200 dòng)")
+            }
+            Section {
+                Button {
+                    confirmImport = true
+                } label: {
+                    HStack {
+                        if importing { ProgressView() }
+                        Text("Nhập \(r.rows.count) dòng vào \(PeriodID.label(model.periodID))").fontWeight(.semibold)
+                    }
+                }
+                .disabled(importing || r.rows.isEmpty)
+                Button("Quay lại ghép cột") { model.step = .mapping }
+            }
+        }
+    }
+
+    private func pick(_ result: Result<URL, Error>) async {
+        do {
+            let url = try result.get()
+            let data = try SharedFile.read(url)
+            try await model.load(data: data, fileName: url.lastPathComponent)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func commit() async {
+        guard let r = model.result else { return }
+        importing = true
+        defer { importing = false }
+        do {
+            try await store.importPeriod(id: model.periodID, unit: model.unit, fileName: model.fileName, result: r)
+            dismiss()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+private struct PreviewRow: View {
+    let row: RowReport
+    let staffName: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                Text("Dòng \(row.line)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                Chip(text: row.status.title, color: fg, background: bg)
+                Spacer()
+                Text(Fmt.money(row.end)).font(.caption.monospacedDigit())
+            }
+            Text("\(row.mis.isEmpty ? row.rawMis : row.mis) · \(staffName)")
+                .font(.subheadline.weight(.semibold)).lineLimit(1)
+            Text("\(row.cif) \(row.cname)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            if !row.notes.isEmpty {
+                Text(row.notes.joined(separator: "; ")).font(.caption2).foregroundStyle(fg)
+            }
+        }
+    }
+
+    private var fg: Color {
+        switch row.status {
+        case .ok: return Theme.up
+        case .err, .dup: return Theme.down
+        case .warn: return Theme.warnText
+        case .skip: return .secondary
+        }
+    }
+    private var bg: Color {
+        switch row.status {
+        case .ok: return Theme.upSoft
+        case .err, .dup: return Theme.downSoft
+        case .warn: return Theme.warnSoft
+        case .skip: return Color.secondary.opacity(0.12)
+        }
+    }
+}

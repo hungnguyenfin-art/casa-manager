@@ -5,3 +5,10 @@ ios/
 *.log
 .env
 .env.*
+scripts/golden/web.js
+# iOS native
+ios-native/Packages/CasaCore/.build/
+ios-native/Packages/CasaCore/.swiftpm/
+xcuserdata/
+DerivedData/
+*.xcresult

@@ -1,0 +1,35 @@
+const W=require('./web.js');const out={};
+const nums=["1.234.567","1,234,567","1.234,56","1,234.56","1234,5","12,345","(1.000)","-2.5","abc","","1 000 000 đ","12.5","1.000.000,25","0,5"];
+out.parseNum=nums.map(x=>[x,W.parseNum(x)]);
+out.norm=["Nguyễn Thị Chinh","AC1_SEGMT_DESC","TK KH có liên quan","Số tiền nguyên tệ","ĐÀO THỊ MINH"].map(x=>[x,W.norm(x)]);
+out.fm=[1234567.891,-0.5,0,1e-9,-1234.005,NaN].map(x=>[x,W.fm(x),W.fs(x),W.fp(x)]);
+const hdrs=[["AC1_SEGMT","ac1_segmt_desc","CIF","Tên KH","TK KH có liên quan","GL","Loại tiền","Số tiền quy đổi","Số tiền nguyên tệ"],["Mã CB","Tên cán bộ","CIF","Tên KH","Số TK","Mã GL","CASA CK"]];
+out.guessMap=hdrs.map(h=>[h,W.guessMap(h)]);
+const aoa=[["BÁO CÁO"],hdrs[0],
+ ["D19961009","NGUYEN THI CHINH","C1","KH 1","1000001",421100000,"VND",1,2.6e9],
+ ["D01800420","Hàn Văn Vũ","C2","KH 2","1000002",421100000,"VND",1,9e8],
+ ["D00000000","Ai đó","C3","KH 3","1000003","421100000","VND",1,4e8],
+ ["","Đào Thị Minh","C4","KH 4","1000004","421100000","VND",1,"300.000.000"],
+ ["D19961009","Nguyễn Thị Chinh","C1","KH 1","1000001",421100000,"VND",1,2.6e9],
+ ["D19961009","Nguyễn Thị Chinh","C5","KH 5","1000005","421200000","VND",1,1e9],
+ ["D02664463","Đào Thị Minh","C1","KH 1","1000009","421100000","VND",1,"abc"],
+ ["D02664463","","","","","421100000","VND",1,5],
+ ["","","","","","","","",""],
+ ["D03837446","Lê Xuân Trường","C6","KH 6","1000006"," 4211 00000 ","VND",1,"(1.000)"],
+ ["D03837446","Lê Xuân Trường","C2","KH 2","1000010","421100000","VND",1,"1.234,5"]];
+out.findHeader=W.findHeader(aoa);
+const map=W.guessMap(aoa[1]);const v=W.validate(aoa,1,map,W.EMP0);
+out.validate={aoa,map,stats:v.stats,rows:v.rows,status:v.status.map(s=>({line:s.line,st:s.st,mis:s.mis,note:s.note}))};
+const d=W.demoPeriods(W.EMP0);
+out.demo=d.map(p=>({id:p.id,n:p.rows.length,first:p.rows[0],last:p.rows[p.rows.length-1],sumEnd:p.rows.reduce((a,r)=>a+r.end,0),sumAvg:p.rows.reduce((a,r)=>a+r.avg,0)}));
+const c=W.compute(d[1],null,d[0]);
+out.computeDemo={tot:c.tot,bl:c.bl,staff:c.staff.map(s=>({mis:s.mis,n:s.n,avg:s.avg,end:s.end,diff:s.diff,inc:s.inc,dec:s.dec})),top:W.topAbs(c.customers).map(x=>[x.cif,x.diff])};
+// no-avg period chain
+const p1={id:"2026-11",unit:"dong",hasAvg:false,rows:[{mis:"A",cif:"X",avg:null,end:2e9},{mis:"A",cif:"Y",avg:null,end:5e8},{mis:"B",cif:"Z",avg:null,end:9e8}]};
+const p2={id:"2026-12",unit:"dong",hasAvg:false,rows:[{mis:"A",cif:"X",avg:null,end:2.6e9},{mis:"A",cif:"X",avg:null,end:1e8},{mis:"B",cif:"W",avg:null,end:4e8}]};
+const c2=W.compute(p2,null,p1);out.computeNoAvg={tot:c2.tot,bl:c2.bl,bs:c2.bs,customers:c2.customers.map(x=>({mis:x.mis,cif:x.cif,avg:x.avg,end:x.end,diff:x.diff,lost:!!x.lost})),staff:c2.staff};
+const c3=W.compute(p1,null,null);out.computeFirst={noBase:c3.noBase,tot:c3.tot};
+const c4=W.compute(p2,"A",p1);out.computeScoped={tot:c4.tot};
+out.prevOf=W.prevOf([{id:"2026-09"},{id:"2026-10"},{id:"2026-12"}],"2026-11").id;
+require('fs').writeFileSync('golden.json',JSON.stringify(out,(k,v)=>typeof v==="number"&&!Number.isFinite(v)?"NaN":v,1));
+console.log(JSON.stringify(out.validate.stats),out.demo.map(x=>x.n),out.computeDemo.tot,out.computeNoAvg.tot);

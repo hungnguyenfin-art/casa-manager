@@ -1,0 +1,242 @@
+import XCTest
+@testable import CasaCore
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+private func tempDir() -> URL {
+    FileManager.default.temporaryDirectory.appendingPathComponent("casa-test-\(UUID().uuidString)")
+}
+
+private func validResult(_ rows: [CasaRow]) -> ValidationResult {
+    var s = ImportStats(); s.total = rows.count + 2; s.ok = rows.count; s.err = 1; s.dup = 1
+    return ValidationResult(rows: rows, status: [], stats: s)
+}
+
+@MainActor
+final class StoreTests: XCTestCase {
+    func testLocalRepositoryPersistsAcrossReload() async throws {
+        let dir = tempDir()
+        let store = CasaStore(repository: try LocalRepository(directory: dir), role: .admin, myMis: nil, isDemoMode: true)
+        try await store.reload()
+        XCTAssertEqual(store.employees, DefaultEmployees.all)
+        XCTAssertTrue(store.periods.isEmpty)
+
+        let p = try await store.importPeriod(id: "2026-12", unit: .dong, fileName: "t12.xlsx",
+                                             result: validResult([CasaRow(mis: "D19961009", cif: "C1", gl: "421100000", end: 2e9)]))
+        XCTAssertEqual(p.excluded, 2)
+        XCTAssertFalse(p.hasAvg)
+        XCTAssertEqual(store.currentPeriodID, "2026-12")
+
+        // Mở lại từ đĩa: dữ liệu vẫn còn, không mất khi chuyển kỳ.
+        let again = CasaStore(repository: try LocalRepository(directory: dir), role: .admin, myMis: nil, isDemoMode: true)
+        try await again.reload()
+        XCTAssertEqual(again.periods.map(\.id), ["2026-12"])
+        XCTAssertEqual(again.periods[0].rows.count, 1)
+        XCTAssertTrue(again.audit.contains { $0.action.contains("Nhập 1 dòng vào Tháng 12/2026") })
+    }
+
+    func testDemoNeverOverwritesRealPeriod() async throws {
+        let store = CasaStore(repository: try LocalRepository(directory: tempDir()), role: .admin, myMis: nil, isDemoMode: true)
+        try await store.reload()
+        try await store.importPeriod(id: "2026-11", unit: .dong, fileName: "that.xlsx",
+                                     result: validResult([CasaRow(mis: "D19961009", cif: "C1", end: 1)]))
+        XCTAssertEqual(store.demoPeriodsToLoad, ["2026-10"])
+        let loaded = try await store.loadDemo()
+        XCTAssertEqual(loaded.map(\.id), ["2026-10"])
+        XCTAssertFalse(store.period("2026-11")!.isDemo, "kỳ thật giữ nguyên")
+        XCTAssertTrue(store.period("2026-10")!.isDemo)
+    }
+
+    func testPermissionsAreEnforcedInStoreNotJustUI() async throws {
+        let repo = try LocalRepository(directory: tempDir())
+        let manager = CasaStore(repository: repo, role: .manager, myMis: nil, isDemoMode: false)
+        try await manager.reload()
+        do {
+            try await manager.importPeriod(id: "2026-12", unit: .dong, fileName: "x", result: validResult([CasaRow(mis: "D19961009", cif: "C", end: 1)]))
+            XCTFail("MANAGER không được nhập dữ liệu")
+        } catch { XCTAssertEqual(error as? CasaError, .notAllowed("nhập dữ liệu")) }
+        do { try await manager.upsertEmployee(mis: "D12345678", name: "A"); XCTFail() } catch {}
+        XCTAssertTrue(Role.manager.canExport)
+        XCTAssertFalse(Role.staff.canExport)
+    }
+
+    func testStaffOnlySeesOwnData() async throws {
+        let repo = try LocalRepository(directory: tempDir())
+        let admin = CasaStore(repository: repo, role: .admin, myMis: nil, isDemoMode: true)
+        try await admin.reload()
+        try await admin.loadDemo()
+
+        let staff = CasaStore(repository: repo, role: .staff, myMis: "D01800420", isDemoMode: false)
+        try await staff.reload()
+        let r = try XCTUnwrap(staff.report())
+        XCTAssertFalse(r.customers.isEmpty)
+        XCTAssertTrue(r.customers.allSatisfy { $0.mis == "D01800420" })
+        XCTAssertEqual(staff.visibleEmployees.map(\.mis), ["D01800420"])
+        // STAFF xin báo cáo của người khác vẫn chỉ nhận dữ liệu của mình.
+        let other = try XCTUnwrap(staff.report(mis: "D19961009"))
+        XCTAssertTrue(other.customers.allSatisfy { $0.mis == "D01800420" })
+    }
+
+    func testEmployeeValidationAndBackupRoundTrip() async throws {
+        let store = CasaStore(repository: try LocalRepository(directory: tempDir()), role: .admin, myMis: nil, isDemoMode: true)
+        try await store.reload()
+        do { try await store.upsertEmployee(mis: "X1", name: "A"); XCTFail() } catch { XCTAssertEqual(error as? CasaError, .invalidMiscode) }
+        do { try await store.upsertEmployee(mis: "D12345678", name: " "); XCTFail() } catch { XCTAssertEqual(error as? CasaError, .missingName) }
+        try await store.upsertEmployee(mis: "d12345678", name: "Trần Mới")
+        XCTAssertEqual(store.name("D12345678"), "Trần Mới")
+        try await store.removeEmployee("D12345678")
+        XCTAssertEqual(store.name("D12345678"), "D12345678")
+
+        try await store.loadDemo()
+        let backup = try await store.backupData()
+        let fresh = CasaStore(repository: try LocalRepository(directory: tempDir()), role: .admin, myMis: nil, isDemoMode: true)
+        try await fresh.reload()
+        let n = try await fresh.restore(try BackupFile.decode(backup))
+        XCTAssertEqual(n, 2)
+        XCTAssertEqual(fresh.periods.map(\.id), ["2026-10", "2026-11"])
+        XCTAssertEqual(fresh.report()?.totals.end, store.report()?.totals.end)
+    }
+
+    func testDeletePeriodMovesCurrentSelection() async throws {
+        let store = CasaStore(repository: try LocalRepository(directory: tempDir()), role: .admin, myMis: nil, isDemoMode: true)
+        try await store.reload()
+        try await store.loadDemo()
+        XCTAssertEqual(store.currentPeriodID, "2026-11")
+        try await store.deletePeriod("2026-11")
+        XCTAssertEqual(store.currentPeriodID, "2026-10")
+        XCTAssertEqual(store.periods.count, 1)
+    }
+}
+
+/// Máy chủ giả: ghi lại yêu cầu, trả lời theo đường dẫn.
+final class MockTransport: HTTPTransport, @unchecked Sendable {
+    var requests: [URLRequest] = []
+    var handler: (URLRequest) -> (Int, Any)
+    init(handler: @escaping (URLRequest) -> (Int, Any)) { self.handler = handler }
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        requests.append(request)
+        let (status, body) = handler(request)
+        let data = try JSONSerialization.data(withJSONObject: body)
+        return (data, HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
+    }
+}
+
+@MainActor
+final class SessionTests: XCTestCase {
+    let config = SupabaseConfig(url: URL(string: "https://demo-project.supabase.co")!, anonKey: "sb_publishable_test")
+
+    func tokenBody() -> [String: Any] {
+        ["access_token": "AT", "refresh_token": "RT", "expires_in": 3600,
+         "user": ["id": "u-1", "email": "chinh@example.com"]]
+    }
+
+    func testSignInLoadsRoleAndDataFromServer() async throws {
+        let t = MockTransport { req in
+            let path = req.url!.path
+            if path.hasSuffix("/auth/v1/token") { return (200, self.tokenBody()) }
+            if path.hasSuffix("/rest/v1/user_roles") { return (200, [["role": "STAFF", "miscode": "D01800420"]]) }
+            if path.hasSuffix("/rest/v1/employees") { return (200, [["miscode": "D01800420", "full_name": "Hàn Đức Vũ"]]) }
+            if path.hasSuffix("/rest/v1/reporting_periods") {
+                return (200, [["id": "2026-12", "source_file": "t12.xlsx", "source_unit": "dong", "is_demo": false,
+                               "has_avg": false, "excluded_rows": 2, "imported_at": "2026-12-10T08:05:09.123+00:00"]])
+            }
+            if path.hasSuffix("/rest/v1/casa_records") {
+                return (200, [["period_id": "2026-12", "miscode": "D01800420", "cif": "C1", "customer_name": "KH 1",
+                               "account_no": "A1", "product_type": NSNull(), "gl_code": "421100000",
+                               "casa_avg": NSNull(), "casa_end": 4e8]])
+            }
+            if path.hasSuffix("/rest/v1/audit_logs") { return (200, [[String: Any]]()) }
+            return (404, ["message": "không có"])
+        }
+        let storage = MemorySessionStorage()
+        let session = SessionController(config: config, storage: storage, transport: t, demoDirectory: tempDir())
+        try await session.signIn(email: " Chinh@Example.com ", password: "mat-khau")
+
+        let store = try XCTUnwrap(session.store)
+        XCTAssertEqual(store.role, .staff)
+        XCTAssertEqual(store.myMis, "D01800420")
+        XCTAssertFalse(store.isDemoMode)
+        XCTAssertEqual(store.periods.first?.rows.first?.end, 4e8)
+        XCTAssertEqual(store.report()?.totals.end, 400)
+        XCTAssertEqual(storage.session?.accessToken, "AT", "phiên được lưu để mở lại app")
+        XCTAssertEqual(session.email, "chinh@example.com")
+
+        let login = t.requests[0]
+        XCTAssertEqual(login.url?.query, "grant_type=password")
+        XCTAssertEqual(login.value(forHTTPHeaderField: "apikey"), "sb_publishable_test")
+        let body = try JSONSerialization.jsonObject(with: login.httpBody!) as! [String: String]
+        XCTAssertEqual(body["email"], "chinh@example.com")
+        let rest = t.requests.first { $0.url!.path.hasSuffix("/rest/v1/user_roles") }!
+        XCTAssertEqual(rest.value(forHTTPHeaderField: "Authorization"), "Bearer AT")
+        XCTAssertTrue(rest.url!.query!.contains("user_id=eq.u-1"))
+    }
+
+    func testWrongPasswordGivesVietnameseMessage() async {
+        let t = MockTransport { _ in (400, ["code": 400, "error_code": "invalid_credentials", "msg": "Invalid login credentials"]) }
+        let session = SessionController(config: config, storage: MemorySessionStorage(), transport: t, demoDirectory: tempDir())
+        do {
+            try await session.signIn(email: "a@b.vn", password: "sai")
+            XCTFail()
+        } catch {
+            XCTAssertEqual(error.localizedDescription, "Email hoặc mật khẩu không đúng.")
+        }
+        if case .active = session.state { XCTFail("không được vào app") }
+    }
+
+    func testAccountWithoutRoleIsRejectedAndSignedOut() async {
+        let t = MockTransport { req in
+            if req.url!.path.hasSuffix("/auth/v1/token") { return (200, self.tokenBody()) }
+            if req.url!.path.hasSuffix("/user_roles") { return (200, [[String: Any]]()) }
+            return (200, [String: Any]())
+        }
+        let storage = MemorySessionStorage()
+        let session = SessionController(config: config, storage: storage, transport: t, demoDirectory: tempDir())
+        do { try await session.signIn(email: "a@b.vn", password: "x"); XCTFail() } catch {
+            XCTAssertTrue(error.localizedDescription.contains("chưa được cấp vai trò"))
+        }
+        XCTAssertNil(storage.session)
+    }
+
+    func testImportUsesSingleTransactionRPC() async throws {
+        let t = MockTransport { req in
+            if req.url!.path.hasSuffix("/rpc/import_period") { return (200, [String: Any]()) }
+            return (200, [String: Any]())
+        }
+        let storage = MemorySessionStorage(AuthSession(accessToken: "AT", refreshToken: "RT", expiresAt: Date().addingTimeInterval(3600), userID: "u", email: "e"))
+        let repo = SupabaseRepository(client: SupabaseClient(config: config, transport: t, storage: storage))
+        let p = Period(id: "2026-12", unit: .dong, fileName: "f.xlsx", importedAt: "", isDemo: false, hasAvg: false, excluded: 1,
+                       rows: [CasaRow(mis: "D1", cif: "C", cname: "KH", acct: "A", gl: "421100000", end: 5)])
+        try await repo.savePeriod(p)
+        XCTAssertEqual(t.requests.count, 1)
+        let body = try JSONSerialization.jsonObject(with: t.requests[0].httpBody!) as! [String: Any]
+        let payload = body["p"] as! [String: Any]
+        XCTAssertEqual(payload["id"] as? String, "2026-12")
+        XCTAssertEqual(payload["has_avg"] as? Bool, false)
+        let rows = payload["rows"] as! [[String: Any]]
+        XCTAssertTrue(rows[0]["avg"] is NSNull)
+        XCTAssertEqual(rows[0]["end"] as? Double, 5)
+    }
+
+    func testDemoModeWorksWithoutServer() async throws {
+        let session = SessionController(config: nil, storage: MemorySessionStorage(), demoDirectory: tempDir())
+        XCTAssertFalse(session.isServerConfigured)
+        do { try await session.signIn(email: "a@b.vn", password: "x"); XCTFail() } catch { XCTAssertEqual(error as? CasaError, .notConfigured) }
+        try await session.startDemo()
+        let store = try XCTUnwrap(session.store)
+        XCTAssertTrue(store.isDemoMode)
+        XCTAssertEqual(store.periods.map(\.id), ["2026-10", "2026-11"])
+        store.switchDemoRole(.staff, mis: "D19961009")
+        XCTAssertEqual(store.role, .staff)
+        XCTAssertTrue(store.report()!.customers.allSatisfy { $0.mis == "D19961009" })
+        await session.signOut()
+        if case .signedOut = session.state {} else { XCTFail() }
+    }
+
+    func testConfigFromInfoPlist() {
+        XCTAssertNil(SupabaseConfig(info: [:]))
+        XCTAssertNil(SupabaseConfig(info: ["SUPABASE_URL": "http://x.supabase.co", "SUPABASE_ANON_KEY": "k"]))
+        XCTAssertNil(SupabaseConfig(info: ["SUPABASE_URL": "https://x.supabase.co", "SUPABASE_ANON_KEY": ""]))
+        XCTAssertEqual(SupabaseConfig(info: ["SUPABASE_URL": "https://x.supabase.co", "SUPABASE_ANON_KEY": "k"])?.anonKey, "k")
+    }
+}

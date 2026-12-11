@@ -5,6 +5,7 @@
 - **Bản chạy trên Claude:** https://claude.ai/artifact/MH8sVxDSAmmd3UequScUnT (nguồn: `claude-artifact/index.html`)
 - **Kế hoạch lên App Store:** [`docs/ke-hoach-app-store.md`](docs/ke-hoach-app-store.md)
 - **Tiến độ:** [`docs/tien-do/README.md`](docs/tien-do/README.md)
+- **App iOS native (SwiftUI):** [`ios-native/README.md`](ios-native/README.md)
 
 ## Cấu trúc
 
@@ -15,9 +16,12 @@
 | `scripts/build_www.py` | Chuyển bản Claude thành bản `www/` |
 | `resources/icon-1024.png` | Icon app (trung tính, không logo ngân hàng) |
 | `capacitor.config.json`, `package.json` | Capacitor 7 bọc `www/` thành app iOS |
-| `codemagic.yaml` | Build iOS trên Mac đám mây của Codemagic, tự đẩy TestFlight |
+| `codemagic.yaml` | Build iOS trên Mac đám mây của Codemagic: `ios-native-test`, `ios-native`, `ios-appstore` |
 | `supabase/schema.sql` | Bảng, hàm phân quyền, Row Level Security |
 | `site/` | Trang Quyền riêng tư, Hỗ trợ, Điều khoản, Xoá tài khoản (GitHub Pages) |
+| `ios-native/` | App iOS native SwiftUI (iOS 18+), gói logic CasaCore, project Xcode |
+| `supabase/migrations/`, `supabase/tests/` | Migration cho app iOS, bộ test phân quyền RLS |
+| `scripts/golden/` | Sinh số liệu chuẩn từ bản web cho unit test iOS |
 
 ## Chạy thử trên máy
 

@@ -1,0 +1,648 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		275E302BDD32EE331430AF17 /* ImportModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC5D8A6FFEDD29F1C9462320 /* ImportModel.swift */; };
+		28FA7095C7F59AB5B38292F6 /* StaffViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC36881E3A2DD3E0A21EEE0B /* StaffViews.swift */; };
+		29C8B66F47DDA4FD3C911860 /* CasaCore in Frameworks */ = {isa = PBXBuildFile; productRef = 1353BE966F2E5932FA35C937 /* CasaCore */; };
+		71115DC0CF70EA38975BB8E8 /* OverviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFDCCB3B86672EC25C870188 /* OverviewView.swift */; };
+		752047EBF01EB12DC4738A2B /* AppLayerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB4D1E84655A89575303319B /* AppLayerTests.swift */; };
+		77A089DE3750BECFF10A7B66 /* MoversView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A402F42E5035AC5F8F3C720 /* MoversView.swift */; };
+		92A11DC9BBC1147452C532DE /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 3F2E0408BDFA679C82FA8636 /* Assets.xcassets */; };
+		9FCFF27B5FEE82F956FCE445 /* ExportViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A98BCD3D1A297DAD2F1C5AF3 /* ExportViews.swift */; };
+		A0AA04C137115E4E304778B0 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = EECBE82609BA07861C7DF216 /* PrivacyInfo.xcprivacy */; };
+		A4A56B9A212731E86207D310 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E15E0089149B91F6482A7B7 /* RootView.swift */; };
+		A4FE1C91382548D20392566A /* CasaCore in Frameworks */ = {isa = PBXBuildFile; productRef = B0D6E35A58D03EA0A70C90B8 /* CasaCore */; };
+		A89F5FC9D82F6E7BE0D54826 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86F02FCD22352A7C30F32297 /* Theme.swift */; };
+		AAB8518CF61DA4DFB2D948FA /* SettingsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C34551A6B3D1FE79FB9DF4E /* SettingsViews.swift */; };
+		AF926F3C903752A4F869BE7D /* CasaManagerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A1B428FE823C43670A116B4 /* CasaManagerApp.swift */; };
+		AFD936C98F1EE1A129BE9B1E /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A00800C4B36757FFC30C2B /* Components.swift */; };
+		BD0C776101830D45A5A9CDCA /* Security.swift in Sources */ = {isa = PBXBuildFile; fileRef = A94B23CA75019D6DBCD09B51 /* Security.swift */; };
+		EF63E55965F03BA4F16C6573 /* DataViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C40C6B00CB1604C13F46514 /* DataViews.swift */; };
+		F11E2B1BF7CE1F3C737C23A3 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B404B57BCA021AB3C4DE2AB0 /* LoginView.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		639917426F42EFC5B8CAEAC2 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CF9F2750F8BD368F8B2D6827 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 25188DDFB836A1FE3EDCD283;
+			remoteInfo = CasaManager;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		1A8BA0F625D11578C48125E1 /* CasaCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = CasaCore; path = Packages/CasaCore; sourceTree = SOURCE_ROOT; };
+		1C40C6B00CB1604C13F46514 /* DataViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataViews.swift; sourceTree = "<group>"; };
+		2A1B428FE823C43670A116B4 /* CasaManagerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CasaManagerApp.swift; sourceTree = "<group>"; };
+		3E15E0089149B91F6482A7B7 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		3F2E0408BDFA679C82FA8636 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		5A402F42E5035AC5F8F3C720 /* MoversView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoversView.swift; sourceTree = "<group>"; };
+		6C34551A6B3D1FE79FB9DF4E /* SettingsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViews.swift; sourceTree = "<group>"; };
+		78CAC604F1B6B689AB2384E2 /* Supabase.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Supabase.xcconfig; sourceTree = "<group>"; };
+		86F02FCD22352A7C30F32297 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		89B4FA302F81F81AA21A4E76 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		A94B23CA75019D6DBCD09B51 /* Security.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Security.swift; sourceTree = "<group>"; };
+		A98BCD3D1A297DAD2F1C5AF3 /* ExportViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportViews.swift; sourceTree = "<group>"; };
+		ADC4BA21ACBE31313E3A4C56 /* CasaManager.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = CasaManager.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B404B57BCA021AB3C4DE2AB0 /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
+		BC36881E3A2DD3E0A21EEE0B /* StaffViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffViews.swift; sourceTree = "<group>"; };
+		C0A00800C4B36757FFC30C2B /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
+		C291A7B162D2AD3958101044 /* CasaManagerTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = CasaManagerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		CB4D1E84655A89575303319B /* AppLayerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLayerTests.swift; sourceTree = "<group>"; };
+		EECBE82609BA07861C7DF216 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		FC5D8A6FFEDD29F1C9462320 /* ImportModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportModel.swift; sourceTree = "<group>"; };
+		FFDCCB3B86672EC25C870188 /* OverviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverviewView.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		7600B2DE66E57FFFDB275416 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A4FE1C91382548D20392566A /* CasaCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9A7B87E747F985568A88E03D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				29C8B66F47DDA4FD3C911860 /* CasaCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		3780B8EA8F9E9E56835D53B4 /* Data */ = {
+			isa = PBXGroup;
+			children = (
+				1C40C6B00CB1604C13F46514 /* DataViews.swift */,
+				FC5D8A6FFEDD29F1C9462320 /* ImportModel.swift */,
+			);
+			path = Data;
+			sourceTree = "<group>";
+		};
+		414DE089877783B4053D2826 /* Root */ = {
+			isa = PBXGroup;
+			children = (
+				3E15E0089149B91F6482A7B7 /* RootView.swift */,
+			);
+			path = Root;
+			sourceTree = "<group>";
+		};
+		4244B6DC832199C3CB6E4E12 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				ADC4BA21ACBE31313E3A4C56 /* CasaManager.app */,
+				C291A7B162D2AD3958101044 /* CasaManagerTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		48C0F3B9099AD5F12A235E29 /* Movers */ = {
+			isa = PBXGroup;
+			children = (
+				5A402F42E5035AC5F8F3C720 /* MoversView.swift */,
+			);
+			path = Movers;
+			sourceTree = "<group>";
+		};
+		558419541313B374CC5E06CB /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				78CAC604F1B6B689AB2384E2 /* Supabase.xcconfig */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		8A22AFCC18FC1C11546488B0 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				3F2E0408BDFA679C82FA8636 /* Assets.xcassets */,
+				EECBE82609BA07861C7DF216 /* PrivacyInfo.xcprivacy */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		A028B48B9C9A22AC4A3028FE /* Export */ = {
+			isa = PBXGroup;
+			children = (
+				A98BCD3D1A297DAD2F1C5AF3 /* ExportViews.swift */,
+			);
+			path = Export;
+			sourceTree = "<group>";
+		};
+		A1EA695BA59389828736736F = {
+			isa = PBXGroup;
+			children = (
+				C7B6766CA6BB470B3D3FDAFC /* CasaManager */,
+				AD06F1934D04B023FA065AC2 /* CasaManagerTests */,
+				558419541313B374CC5E06CB /* Config */,
+				A6532DD8243C5B00B4106562 /* Packages */,
+				4244B6DC832199C3CB6E4E12 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A5101C337F9218A137D996B5 /* DesignSystem */ = {
+			isa = PBXGroup;
+			children = (
+				C0A00800C4B36757FFC30C2B /* Components.swift */,
+				86F02FCD22352A7C30F32297 /* Theme.swift */,
+			);
+			path = DesignSystem;
+			sourceTree = "<group>";
+		};
+		A6532DD8243C5B00B4106562 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				1A8BA0F625D11578C48125E1 /* CasaCore */,
+			);
+			path = Packages;
+			sourceTree = "<group>";
+		};
+		A6C15F025FFD47FFA2354D7C /* Staff */ = {
+			isa = PBXGroup;
+			children = (
+				BC36881E3A2DD3E0A21EEE0B /* StaffViews.swift */,
+			);
+			path = Staff;
+			sourceTree = "<group>";
+		};
+		AD06F1934D04B023FA065AC2 /* CasaManagerTests */ = {
+			isa = PBXGroup;
+			children = (
+				CB4D1E84655A89575303319B /* AppLayerTests.swift */,
+			);
+			path = CasaManagerTests;
+			sourceTree = "<group>";
+		};
+		B56670ACB08A6295E60C7744 /* Settings */ = {
+			isa = PBXGroup;
+			children = (
+				6C34551A6B3D1FE79FB9DF4E /* SettingsViews.swift */,
+			);
+			path = Settings;
+			sourceTree = "<group>";
+		};
+		C7B6766CA6BB470B3D3FDAFC /* CasaManager */ = {
+			isa = PBXGroup;
+			children = (
+				DDDF6976933DCC1C69006EED /* App */,
+				A5101C337F9218A137D996B5 /* DesignSystem */,
+				EAECF8103D2992E528D65851 /* Features */,
+				8A22AFCC18FC1C11546488B0 /* Resources */,
+				89B4FA302F81F81AA21A4E76 /* Info.plist */,
+			);
+			path = CasaManager;
+			sourceTree = "<group>";
+		};
+		CFB5CDCB8B09ECF5C59CEB66 /* Auth */ = {
+			isa = PBXGroup;
+			children = (
+				B404B57BCA021AB3C4DE2AB0 /* LoginView.swift */,
+			);
+			path = Auth;
+			sourceTree = "<group>";
+		};
+		DDDF6976933DCC1C69006EED /* App */ = {
+			isa = PBXGroup;
+			children = (
+				2A1B428FE823C43670A116B4 /* CasaManagerApp.swift */,
+				A94B23CA75019D6DBCD09B51 /* Security.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		EAECF8103D2992E528D65851 /* Features */ = {
+			isa = PBXGroup;
+			children = (
+				CFB5CDCB8B09ECF5C59CEB66 /* Auth */,
+				3780B8EA8F9E9E56835D53B4 /* Data */,
+				A028B48B9C9A22AC4A3028FE /* Export */,
+				48C0F3B9099AD5F12A235E29 /* Movers */,
+				FBA7DA8FFB671A1AB3CE5B90 /* Overview */,
+				414DE089877783B4053D2826 /* Root */,
+				B56670ACB08A6295E60C7744 /* Settings */,
+				A6C15F025FFD47FFA2354D7C /* Staff */,
+			);
+			path = Features;
+			sourceTree = "<group>";
+		};
+		FBA7DA8FFB671A1AB3CE5B90 /* Overview */ = {
+			isa = PBXGroup;
+			children = (
+				FFDCCB3B86672EC25C870188 /* OverviewView.swift */,
+			);
+			path = Overview;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		25188DDFB836A1FE3EDCD283 /* CasaManager */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C25704DBD102E7C76DE17E78 /* Build configuration list for PBXNativeTarget "CasaManager" */;
+			buildPhases = (
+				634F333E7D9B85F2332FE973 /* Sources */,
+				BAEFD00A8480FC91F87205F1 /* Resources */,
+				7600B2DE66E57FFFDB275416 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CasaManager;
+			packageProductDependencies = (
+				B0D6E35A58D03EA0A70C90B8 /* CasaCore */,
+			);
+			productName = CasaManager;
+			productReference = ADC4BA21ACBE31313E3A4C56 /* CasaManager.app */;
+			productType = "com.apple.product-type.application";
+		};
+		3DBF984A65699CE8EE9DE38B /* CasaManagerTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4ABE2021D67251F9AB4BE622 /* Build configuration list for PBXNativeTarget "CasaManagerTests" */;
+			buildPhases = (
+				7CFAFE7043DAB84953C077A5 /* Sources */,
+				9A7B87E747F985568A88E03D /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				DE0A00740479BD5E54CF6669 /* PBXTargetDependency */,
+			);
+			name = CasaManagerTests;
+			packageProductDependencies = (
+				1353BE966F2E5932FA35C937 /* CasaCore */,
+			);
+			productName = CasaManagerTests;
+			productReference = C291A7B162D2AD3958101044 /* CasaManagerTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		CF9F2750F8BD368F8B2D6827 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					25188DDFB836A1FE3EDCD283 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+					3DBF984A65699CE8EE9DE38B = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 4DC2150904D5CB74599E2018 /* Build configuration list for PBXProject "CasaManager" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = vi;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				vi,
+			);
+			mainGroup = A1EA695BA59389828736736F;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				E33726277E72DAF17F9CBD52 /* XCLocalSwiftPackageReference "Packages/CasaCore" */,
+			);
+			preferredProjectObjectVersion = 77;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				25188DDFB836A1FE3EDCD283 /* CasaManager */,
+				3DBF984A65699CE8EE9DE38B /* CasaManagerTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		BAEFD00A8480FC91F87205F1 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				92A11DC9BBC1147452C532DE /* Assets.xcassets in Resources */,
+				A0AA04C137115E4E304778B0 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		634F333E7D9B85F2332FE973 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AF926F3C903752A4F869BE7D /* CasaManagerApp.swift in Sources */,
+				AFD936C98F1EE1A129BE9B1E /* Components.swift in Sources */,
+				EF63E55965F03BA4F16C6573 /* DataViews.swift in Sources */,
+				9FCFF27B5FEE82F956FCE445 /* ExportViews.swift in Sources */,
+				275E302BDD32EE331430AF17 /* ImportModel.swift in Sources */,
+				F11E2B1BF7CE1F3C737C23A3 /* LoginView.swift in Sources */,
+				77A089DE3750BECFF10A7B66 /* MoversView.swift in Sources */,
+				71115DC0CF70EA38975BB8E8 /* OverviewView.swift in Sources */,
+				A4A56B9A212731E86207D310 /* RootView.swift in Sources */,
+				BD0C776101830D45A5A9CDCA /* Security.swift in Sources */,
+				AAB8518CF61DA4DFB2D948FA /* SettingsViews.swift in Sources */,
+				28FA7095C7F59AB5B38292F6 /* StaffViews.swift in Sources */,
+				A89F5FC9D82F6E7BE0D54826 /* Theme.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7CFAFE7043DAB84953C077A5 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				752047EBF01EB12DC4738A2B /* AppLayerTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		DE0A00740479BD5E54CF6669 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 25188DDFB836A1FE3EDCD283 /* CasaManager */;
+			targetProxy = 639917426F42EFC5B8CAEAC2 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		380DB25E323D2D526E2DF92E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = CasaManager/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = vn.casamanager.app;
+				PRODUCT_NAME = CasaManager;
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		58DC295EF12F609F62AC600A /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 78CAC604F1B6B689AB2384E2 /* Supabase.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		91E4B9555F125B975D682A95 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 78CAC604F1B6B689AB2384E2 /* Supabase.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		9AC6EF069E5DE3146F1FF76B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = vn.casamanager.app.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/CasaManager.app/CasaManager";
+			};
+			name = Debug;
+		};
+		C38D25F559B13F9C4D894C4B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = vn.casamanager.app.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/CasaManager.app/CasaManager";
+			};
+			name = Release;
+		};
+		C6EA6759180FFDBB50D20A5D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = CasaManager/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = vn.casamanager.app;
+				PRODUCT_NAME = CasaManager;
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		4ABE2021D67251F9AB4BE622 /* Build configuration list for PBXNativeTarget "CasaManagerTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				9AC6EF069E5DE3146F1FF76B /* Debug */,
+				C38D25F559B13F9C4D894C4B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		4DC2150904D5CB74599E2018 /* Build configuration list for PBXProject "CasaManager" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				91E4B9555F125B975D682A95 /* Debug */,
+				58DC295EF12F609F62AC600A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		C25704DBD102E7C76DE17E78 /* Build configuration list for PBXNativeTarget "CasaManager" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				380DB25E323D2D526E2DF92E /* Debug */,
+				C6EA6759180FFDBB50D20A5D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		E33726277E72DAF17F9CBD52 /* XCLocalSwiftPackageReference "Packages/CasaCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/CasaCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		1353BE966F2E5932FA35C937 /* CasaCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CasaCore;
+		};
+		B0D6E35A58D03EA0A70C90B8 /* CasaCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CasaCore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = CF9F2750F8BD368F8B2D6827 /* Project object */;
+}

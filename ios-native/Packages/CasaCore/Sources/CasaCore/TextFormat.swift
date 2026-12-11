@@ -1,0 +1,179 @@
+import Foundation
+
+/// Chuẩn hoá chữ và định dạng số – bám đúng hàm `norm`, `fm`, `fs`, `fp`, `plabel`, `short` của bản web.
+public enum TextNorm {
+    /// Bỏ dấu tiếng Việt, đ→d, chữ thường, chỉ giữ a-z và 0-9.
+    /// "TK KH có liên quan" → "tkkhcolienquan".
+    public static func norm(_ s: String) -> String {
+        var out = String.UnicodeScalarView()
+        for scalar in s.decomposedStringWithCanonicalMapping.unicodeScalars {
+            if (0x300...0x36F).contains(scalar.value) { continue }         // dấu thanh, dấu mũ
+            if scalar.value == 0x111 || scalar.value == 0x110 {           // đ, Đ
+                out.append("d")
+                continue
+            }
+            for low in String(scalar).lowercased().unicodeScalars {
+                let v = low.value
+                if (0x61...0x7A).contains(v) || (0x30...0x39).contains(v) { out.append(low) }
+            }
+        }
+        return String(out)
+    }
+
+    /// Mã GL: bỏ mọi khoảng trắng, viết hoa.
+    public static func glNorm(_ s: String) -> String {
+        String(s.unicodeScalars.filter { !CharacterSet.whitespacesAndNewlines.contains($0) }).uppercased()
+    }
+
+    /// `String.trim()` như JavaScript.
+    public static func trim(_ s: String) -> String {
+        s.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Chuyển số sang chuỗi giống `String(number)` của JavaScript (421100000 → "421100000", 1.5 → "1.5").
+    public static func jsString(_ d: Double) -> String {
+        if d.isNaN { return "NaN" }
+        if d.isInfinite { return d > 0 ? "Infinity" : "-Infinity" }
+        if d == d.rounded(), abs(d) < 1e21 {
+            if d == 0 { return "0" }
+            return String(format: "%.0f", d)
+        }
+        return "\(d)"
+    }
+}
+
+/// Định dạng số kiểu Việt Nam: 1.234.567,89 (dấu chấm hàng nghìn, dấu phẩy thập phân, 2 chữ số).
+public enum Fmt {
+    public static let dash = "—"
+
+    /// Giá trị tiền (triệu đồng), 2 chữ số thập phân.
+    public static func money(_ v: Double) -> String {
+        guard v.isFinite else { return dash }
+        return grouped(String(format: "%.2f", v))
+    }
+
+    /// Có dấu + khi dương: "+1.234,00".
+    public static func signed(_ v: Double) -> String {
+        guard v.isFinite else { return dash }
+        return (v > 0 ? "+" : "") + money(v)
+    }
+
+    /// Phần trăm có dấu: 0.0151 → "+1,52%".
+    public static func percent(_ v: Double) -> String {
+        guard v.isFinite else { return dash }
+        return (v > 0 ? "+" : "") + money(v * 100) + "%"
+    }
+
+    /// Số nguyên có dấu chấm hàng nghìn: 1234 → "1.234".
+    public static func int(_ v: Int) -> String {
+        grouped(String(v))
+    }
+
+    private static func grouped(_ raw: String) -> String {
+        var s = raw
+        var neg = false
+        if s.hasPrefix("-") { neg = true; s.removeFirst() }
+        let parts = s.split(separator: ".", omittingEmptySubsequences: false)
+        let intPart = String(parts[0])
+        var groups: [String] = []
+        var i = intPart.endIndex
+        while i > intPart.startIndex {
+            let start = intPart.index(i, offsetBy: -3, limitedBy: intPart.startIndex) ?? intPart.startIndex
+            groups.insert(String(intPart[start..<i]), at: 0)
+            i = start
+        }
+        var out = groups.joined(separator: ".")
+        if parts.count > 1 { out += "," + parts[1] }
+        return (neg ? "-" : "") + out
+    }
+
+    /// Xu hướng: 1 tăng, -1 giảm, 0 không đổi/không xác định.
+    public static func trend(_ v: Double) -> Int {
+        guard v.isFinite else { return 0 }
+        return v > 0 ? 1 : (v < 0 ? -1 : 0)
+    }
+
+    /// Tên ngắn: giữ 2 chữ cuối khi tên dài hơn 2 chữ ("Nguyễn Thị Chinh" → "Thị Chinh").
+    public static func shortName(_ n: String) -> String {
+        let p = n.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
+        return p.count > 2 ? p.suffix(2).joined(separator: " ") : n
+    }
+
+    /// Làm tròn 2 chữ số giống `Math.round(v*100)/100` (nửa lên về phía +∞).
+    public static func round2(_ v: Double) -> Double {
+        guard v.isFinite else { return v }
+        return (v * 100 + 0.5).rounded(.down) / 100
+    }
+}
+
+/// Mã kỳ "YYYY-MM".
+public enum PeriodID {
+    /// "2026-11" → "Tháng 11/2026".
+    public static func label(_ id: String) -> String {
+        let p = id.split(separator: "-", omittingEmptySubsequences: false)
+        guard p.count == 2 else { return id }
+        return "Tháng \(p[1])/\(p[0])"
+    }
+
+    /// "2026-11" → "11/2026".
+    public static func short(_ id: String) -> String {
+        label(id).replacingOccurrences(of: "Tháng ", with: "")
+    }
+
+    public static func make(year: Int, month: Int) -> String {
+        String(format: "%04d-%02d", year, month)
+    }
+
+    public static func isValid(_ id: String) -> Bool {
+        let p = id.split(separator: "-")
+        guard p.count == 2, p[0].count == 4, p[1].count == 2,
+              let y = Int(p[0]), let m = Int(p[1]) else { return false }
+        return y >= 2000 && y <= 2100 && (1...12).contains(m)
+    }
+
+    /// Kỳ liền trước gần nhất có trong danh sách (danh sách đã sắp tăng dần).
+    public static func previous(of id: String, in periods: [Period]) -> Period? {
+        var r: Period?
+        for p in periods where p.id < id { r = p }
+        return r
+    }
+}
+
+/// Thời điểm theo kiểu Việt Nam, giờ máy: "14:05:09 10/12/2026".
+public enum Clock {
+    public static func nowString(_ date: Date = Date()) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "vi_VN")
+        f.timeZone = TimeZone.current
+        f.dateFormat = "HH:mm:ss dd/MM/yyyy"
+        return f.string(from: date)
+    }
+
+    /// Tháng hiện tại theo giờ máy, dạng "YYYY-MM".
+    public static func currentPeriodID(_ date: Date = Date()) -> String {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone.current
+        let c = cal.dateComponents([.year, .month], from: date)
+        return PeriodID.make(year: c.year ?? 2026, month: c.month ?? 1)
+    }
+
+    /// Ngày "YYYY-MM-DD" theo giờ máy (đặt tên file sao lưu).
+    public static func dayString(_ date: Date = Date()) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone.current
+        f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: date)
+    }
+}
+
+extension Array {
+    /// Sắp xếp ổn định (giữ thứ tự gốc khi bằng nhau) – giống `Array.prototype.sort` của JavaScript.
+    public func stableSorted(by areInIncreasingOrder: (Element, Element) -> Bool) -> [Element] {
+        enumerated().sorted { a, b in
+            if areInIncreasingOrder(a.element, b.element) { return true }
+            if areInIncreasingOrder(b.element, a.element) { return false }
+            return a.offset < b.offset
+        }.map(\.element)
+    }
+}

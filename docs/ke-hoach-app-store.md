@@ -77,6 +77,9 @@ File nhập vào có CIF, tên khách hàng, số tài khoản và số dư — 
 
 ## 3. Đóng gói iOS không cần máy Mac
 
+> **Cập nhật 11/12/2026:** đã có **app native SwiftUI** trong `ios-native/` (khuyên dùng thay bản Capacitor, giảm rủi ro mục 4.2). Build bằng Codemagic workflow `ios-native` (TestFlight) hoặc `ios-native-test` (chỉ build + test). Xem `ios-native/README.md`. Phần dưới đây là cách bọc bản web bằng Capacitor, giữ làm phương án dự phòng.
+
+
 Cách giống dự án Sổ Địa Bàn: **Capacitor 7** bọc thư mục `www/`, **Codemagic** build trên Mac đám mây rồi đẩy lên TestFlight.
 
 ```

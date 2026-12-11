@@ -1,13 +1,80 @@
-# Build iOS trên máy Mac đám mây của Codemagic (không cần máy Mac riêng)
-# và tự đẩy bản build lên TestFlight / App Store Connect.
+# Build iOS trên máy Mac đám mây của Codemagic (không cần máy Mac riêng).
 #
-# Trước khi chạy lần đầu (xem docs/ke-hoach-app-store.md, mục 4):
-#   1. Tạo App ID (Bundle ID) trên developer.apple.com trùng với appId trong capacitor.config.json
-#   2. Tạo app trong App Store Connect với Bundle ID đó
-#   3. Tạo App Store Connect API Key (vai trò App Manager) và thêm vào Codemagic,
-#      đặt tên đúng "CASA ASC Key" (hoặc sửa tên ở dòng integrations bên dưới)
-#   4. Kết nối repo này vào Codemagic, bấm Start new build → chọn workflow ios-appstore
+# Có 3 workflow (cùng Bundle ID vn.casamanager.app – chỉ phát hành MỘT trong hai bản app):
+#   • ios-native-test – build + chạy toàn bộ test của app SwiftUI trên iOS Simulator. KHÔNG cần khoá Apple.
+#   • ios-native      – app SwiftUI native (thư mục ios-native/, iOS 18+) → TestFlight   ← khuyên dùng
+#   • ios-appstore    – app web bọc Capacitor (thư mục www/) → TestFlight
+#
+# Biến môi trường (Codemagic → App settings → Environment variables, nhóm "supabase"):
+#   SUPABASE_URL, SUPABASE_ANON_KEY  – khoá publishable/anon (KHÔNG dùng service_role)
+# Hướng dẫn chi tiết: ios-native/README.md
 workflows:
+  ios-native-test:
+    name: CASA Manager – SwiftUI build & test (Simulator)
+    max_build_duration: 45
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+    scripts:
+      - name: Test logic CasaCore (swift test)
+        script: |
+          cd ios-native/Packages/CasaCore
+          swift test
+      - name: Build + test app trên iOS Simulator
+        script: |
+          cd ios-native
+          SIM_ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print(next(x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
+          echo "Simulator: $SIM_ID"
+          set +e
+          xcodebuild test \
+            -project CasaManager.xcodeproj -scheme CasaManager \
+            -destination "id=$SIM_ID" \
+            -resultBundlePath /tmp/CasaManager.xcresult \
+            CODE_SIGNING_ALLOWED=NO > /tmp/xcodebuild_logs_test.log 2>&1
+          status=$?
+          grep -E "error:|Test Suite '.*' (passed|failed)|Executed|\*\* (BUILD|TEST)" /tmp/xcodebuild_logs_test.log | tail -60
+          exit $status
+    artifacts:
+      - /tmp/xcodebuild_logs_test.log
+      - /tmp/CasaManager.xcresult
+
+  ios-native:
+    name: CASA Manager – SwiftUI (iOS 18+) → TestFlight
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: CASA ASC Key           # tên khoá API bạn đặt trong Codemagic
+    environment:
+      groups:
+        - supabase
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: vn.casamanager.app   # trùng PRODUCT_BUNDLE_IDENTIFIER trong ios-native/project.yml
+      xcode: latest
+    scripts:
+      - name: Ghi cấu hình Supabase
+        script: |
+          URL_ESC=$(echo "$SUPABASE_URL" | sed 's#//#/$()/#')
+          printf 'SUPABASE_URL = %s\nSUPABASE_ANON_KEY = %s\n' "$URL_ESC" "$SUPABASE_ANON_KEY" > ios-native/Config/Supabase.xcconfig
+      - name: Đặt số build
+        script: |
+          cd ios-native
+          agvtool new-version -all $(($BUILD_NUMBER + 100))
+      - name: Ký ứng dụng
+        script: xcode-project use-profiles --project ios-native/CasaManager.xcodeproj
+      - name: Build file .ipa
+        script: |
+          xcode-project build-ipa \
+            --project ios-native/CasaManager.xcodeproj \
+            --scheme CasaManager
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+
   ios-appstore:
     name: CASA Manager – iOS (TestFlight)
     max_build_duration: 60

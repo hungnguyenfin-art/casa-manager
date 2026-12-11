@@ -1,0 +1,105 @@
+# Cấu hình XcodeGen cho app iOS native CASA Manager.
+# Tạo lại CasaManager.xcodeproj:  xcodegen generate   (chạy trong thư mục ios-native/)
+name: CasaManager
+options:
+  bundleIdPrefix: vn.casamanager
+  deploymentTarget:
+    iOS: "18.0"
+  developmentLanguage: vi
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+packages:
+  CasaCore:
+    path: Packages/CasaCore
+
+configFiles:
+  Debug: Config/Supabase.xcconfig
+  Release: Config/Supabase.xcconfig
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: ""
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+
+targets:
+  CasaManager:
+    type: application
+    platform: iOS
+    sources:
+      - path: CasaManager
+    dependencies:
+      - package: CasaCore
+        product: CasaCore
+    info:
+      path: CasaManager/Info.plist
+      properties:
+        CFBundleDisplayName: CASA Manager
+        CFBundleDevelopmentRegion: vi
+        CFBundleLocalizations: [vi]
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.business
+        ITSAppUsesNonExemptEncryption: false
+        NSFaceIDUsageDescription: CASA Manager dùng Face ID để khoá ứng dụng, bảo vệ số liệu khách hàng khi bạn mở lại app.
+        UILaunchScreen:
+          UIColorName: AccentColor
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        SUPABASE_URL: $(SUPABASE_URL)
+        SUPABASE_ANON_KEY: $(SUPABASE_ANON_KEY)
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: vn.casamanager.app
+        PRODUCT_NAME: CasaManager
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Automatic
+        GENERATE_INFOPLIST_FILE: NO
+        ENABLE_PREVIEWS: YES
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+
+  CasaManagerTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: CasaManagerTests
+    dependencies:
+      - target: CasaManager
+      - package: CasaCore
+        product: CasaCore
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: vn.casamanager.app.tests
+        CODE_SIGN_STYLE: Automatic
+
+schemes:
+  CasaManager:
+    build:
+      targets:
+        CasaManager: all
+        CasaManagerTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: true
+      targets:
+        - CasaManagerTests
+        - package: CasaCore/CasaCoreTests
+    archive:
+      config: Release

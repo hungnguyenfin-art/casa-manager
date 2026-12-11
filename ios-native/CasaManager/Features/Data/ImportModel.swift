@@ -1,0 +1,102 @@
+import Foundation
+import Observation
+import CasaCore
+
+/// Trạng thái luồng nhập file 3 bước: chọn kỳ & file → ghép cột → kiểm tra & xem trước.
+@MainActor
+@Observable
+final class ImportModel {
+    enum Step: Int { case choose, mapping, preview }
+
+    var step: Step = .choose
+    var year: Int
+    var month: Int
+    var unit: SourceUnit = .dong
+    var fileName = ""
+    var workbook: Workbook?
+    var sheetIndex = 0
+    var headerIndex = 0
+    var map: [FieldKey: Int] = [:]
+    var isReading = false
+    var result: ValidationResult?
+    var statusFilter: RowStatus?
+
+    init(now: Date = Date()) {
+        let id = Clock.currentPeriodID(now)
+        let parts = id.split(separator: "-")
+        year = Int(parts[0]) ?? 2026
+        month = Int(parts[1]) ?? 1
+    }
+
+    var periodID: String { PeriodID.make(year: year, month: month) }
+
+    var rows: SheetRows {
+        guard let wb = workbook, wb.sheets.indices.contains(sheetIndex) else { return [] }
+        return wb.sheets[sheetIndex].rows
+    }
+
+    var header: [CellValue] { rows.indices.contains(headerIndex) ? rows[headerIndex] : [] }
+
+    var missing: [FieldSpec] { ColumnMapper.missingRequired(map) }
+
+    var hasDuplicateColumns: Bool { ColumnMapper.hasDuplicateColumns(map) }
+
+    /// Mô tả ngắn một dòng để chọn dòng tiêu đề.
+    func rowPreview(_ i: Int) -> String {
+        guard rows.indices.contains(i) else { return "" }
+        let cells = rows[i].map(\.string).filter { !$0.isEmpty }.prefix(3).joined(separator: " | ")
+        return "Dòng \(i + 1): " + String(cells.prefix(50))
+    }
+
+    func columnTitle(_ i: Int) -> String {
+        let h = header.indices.contains(i) ? header[i].string : ""
+        return h.isEmpty ? "(cột \(i + 1))" : h
+    }
+
+    /// Đọc file ở luồng nền rồi tự nhận dòng tiêu đề và ghép cột.
+    func load(data: Data, fileName: String) async throws {
+        isReading = true
+        defer { isReading = false }
+        let wb = try await Task.detached(priority: .userInitiated) {
+            try SpreadsheetReader.read(data: data, fileName: fileName)
+        }.value
+        guard !wb.sheets.isEmpty else { throw CasaError.emptyWorkbook }
+        self.workbook = wb
+        self.fileName = fileName
+        selectSheet(0)
+        step = .mapping
+    }
+
+    func selectSheet(_ i: Int) {
+        sheetIndex = i
+        headerIndex = ColumnMapper.findHeader(rows)
+        map = ColumnMapper.guess(header: header)
+        result = nil
+    }
+
+    func selectHeader(_ i: Int) {
+        headerIndex = i
+        map = ColumnMapper.guess(header: header)
+        result = nil
+    }
+
+    func validate(employees: [Employee]) {
+        result = Validator.validate(rows: rows, headerIndex: headerIndex, map: map, employees: employees)
+        statusFilter = nil
+        step = .preview
+    }
+
+    var filteredStatus: [RowReport] {
+        guard let r = result else { return [] }
+        let list = statusFilter.map { f in r.status.filter { $0.status == f } } ?? r.status
+        return Array(list.prefix(200))
+    }
+
+    func reset() {
+        workbook = nil
+        fileName = ""
+        result = nil
+        map = [:]
+        step = .choose
+    }
+}

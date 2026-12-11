@@ -8,6 +8,13 @@
 - **Sửa ở `claude-artifact/index.html`** (bản gốc), rồi chạy `python3 scripts/build_www.py` để cập nhật `www/index.html`. Không sửa tay `www/index.html`.
 - Sửa bản Claude thì cập nhật cả artifact trên Claude lẫn file trong repo.
 
+## App iOS native (`ios-native/`)
+- Logic nằm ở `ios-native/Packages/CasaCore` – không viết logic nghiệp vụ trong View.
+- Sửa logic ở bản web thì chạy `scripts/golden/make_golden.sh` rồi sửa CasaCore tới khi `swift test` đạt.
+- Sửa `ios-native/project.yml` thì chạy `xcodegen generate` trong `ios-native/` và commit cả `CasaManager.xcodeproj`.
+- Supabase: thay đổi schema bằng file mới trong `supabase/migrations/`, chạy `supabase/tests/run_tests.sh` trước khi đẩy.
+- Không đưa khoá `service_role` vào app/repo; `Config/Supabase.xcconfig` chỉ chứa khoá publishable.
+
 ## Quy tắc nghiệp vụ (không tự ý đổi)
 - Chỉ tính dòng có **GL = 421100000** (tài khoản thanh toán). CASA cuối kỳ = cột **Số tiền nguyên tệ**.
 - Nhận diện cán bộ bằng **MISCODE (AC1_SEGMT)**; tên (AC1_SEGMT_DESC) chỉ để đối chiếu, chỉ ghép theo tên khi thiếu MISCODE.

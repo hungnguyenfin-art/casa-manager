@@ -1,0 +1,224 @@
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+public struct RepositorySnapshot: Sendable {
+    public var employees: [Employee]
+    public var periods: [Period]
+    public var audit: [AuditEntry]
+
+    public init(employees: [Employee], periods: [Period], audit: [AuditEntry]) {
+        self.employees = employees; self.periods = periods; self.audit = audit
+    }
+}
+
+/// Nơi lưu dữ liệu. Hai bản: trên máy (DEMO) và Supabase (thật).
+public protocol CasaRepository: AnyObject, Sendable {
+    func loadAll() async throws -> RepositorySnapshot
+    /// Ghi (hoặc ghi đè) cả một kỳ trong một lần, không ghi nửa chừng.
+    func savePeriod(_ period: Period) async throws
+    func deletePeriod(_ id: String) async throws
+    func saveEmployees(_ list: [Employee], previous: [Employee]) async throws
+    func appendAudit(_ entry: AuditEntry) async throws
+}
+
+// MARK: - Lưu trên máy
+
+/// Lưu JSON trong một thư mục (Application Support). Dùng cho chế độ DEMO và test.
+public final class LocalRepository: CasaRepository, @unchecked Sendable {
+    let dir: URL
+    private let lock = NSLock()
+
+    public init(directory: URL) throws {
+        dir = directory
+        try FileManager.default.createDirectory(at: dir.appendingPathComponent("periods"), withIntermediateDirectories: true)
+    }
+
+    private func url(_ name: String) -> URL { dir.appendingPathComponent(name) }
+    private func periodURL(_ id: String) -> URL { dir.appendingPathComponent("periods/\(id).json") }
+
+    private func write<T: Encodable>(_ value: T, to url: URL) throws {
+        let data = try JSONEncoder().encode(value)
+        try data.write(to: url, options: .atomic)
+    }
+
+    public func loadAll() async throws -> RepositorySnapshot {
+        return lock.withLock {
+            let dec = JSONDecoder()
+            let employees = (try? dec.decode([Employee].self, from: Data(contentsOf: url("employees.json")))) ?? DefaultEmployees.all
+            let audit = (try? dec.decode([AuditEntry].self, from: Data(contentsOf: url("audit.json")))) ?? []
+            let files = (try? FileManager.default.contentsOfDirectory(at: dir.appendingPathComponent("periods"),
+                                                                        includingPropertiesForKeys: nil)) ?? []
+            var periods: [Period] = []
+            for f in files where f.pathExtension == "json" {
+                if let p = try? dec.decode(Period.self, from: Data(contentsOf: f)) { periods.append(p) }
+            }
+            periods.sort { $0.id < $1.id }
+            return RepositorySnapshot(employees: employees, periods: periods, audit: audit)
+        }
+    }
+
+    public func savePeriod(_ period: Period) async throws {
+        try lock.withLock {
+            try write(period, to: periodURL(period.id))
+        }
+    }
+
+    public func deletePeriod(_ id: String) async throws {
+        lock.withLock {
+            try? FileManager.default.removeItem(at: periodURL(id))
+        }
+    }
+
+    public func saveEmployees(_ list: [Employee], previous: [Employee]) async throws {
+        try lock.withLock {
+            try write(list, to: url("employees.json"))
+        }
+    }
+
+    public func appendAudit(_ entry: AuditEntry) async throws {
+        try lock.withLock {
+            var list = (try? JSONDecoder().decode([AuditEntry].self, from: Data(contentsOf: url("audit.json")))) ?? []
+            list.append(entry)
+            if list.count > 500 { list.removeFirst(list.count - 500) }
+            try write(list, to: url("audit.json"))
+        }
+    }
+
+    /// Xoá toàn bộ dữ liệu DEMO trên máy.
+    public func wipe() throws {
+        try lock.withLock {
+            try? FileManager.default.removeItem(at: dir)
+            try FileManager.default.createDirectory(at: dir.appendingPathComponent("periods"), withIntermediateDirectories: true)
+        }
+    }
+}
+
+// MARK: - Supabase
+
+/// Lưu trên Supabase. Quyền xem/ghi do Row Level Security trên máy chủ quyết định.
+public final class SupabaseRepository: CasaRepository, @unchecked Sendable {
+    let client: SupabaseClient
+    public static let pageSize = 1000
+
+    public init(client: SupabaseClient) { self.client = client }
+
+    struct EmployeeRow: Decodable { let miscode: String; let full_name: String }
+    struct PeriodRow: Decodable {
+        let id: String
+        let source_file: String?
+        let source_unit: String
+        let is_demo: Bool
+        let has_avg: Bool?
+        let excluded_rows: Int?
+        let imported_at: String?
+    }
+    struct RecordRow: Decodable {
+        let period_id: String
+        let miscode: String
+        let cif: String
+        let customer_name: String?
+        let account_no: String?
+        let product_type: String?
+        let gl_code: String?
+        let casa_avg: Double?
+        let casa_end: Double
+    }
+    struct AuditRow: Decodable {
+        let action: String
+        let detail: [String: String]?
+        let created_at: String
+    }
+
+    public func loadAll() async throws -> RepositorySnapshot {
+        let emps = try await client.select("employees", EmployeeRow.self, query: [
+            URLQueryItem(name: "select", value: "miscode,full_name"),
+            URLQueryItem(name: "active", value: "eq.true"),
+            URLQueryItem(name: "order", value: "miscode"),
+        ]).map { Employee(mis: $0.miscode, name: $0.full_name) }
+
+        let pRows = try await client.select("reporting_periods", PeriodRow.self, query: [
+            URLQueryItem(name: "select", value: "id,source_file,source_unit,is_demo,has_avg,excluded_rows,imported_at"),
+            URLQueryItem(name: "order", value: "id"),
+        ])
+        var byPeriod: [String: [CasaRow]] = [:]
+        var offset = 0
+        while true {
+            let page = try await client.select("casa_records", RecordRow.self, query: [
+                URLQueryItem(name: "select", value: "period_id,miscode,cif,customer_name,account_no,product_type,gl_code,casa_avg,casa_end"),
+                URLQueryItem(name: "order", value: "id"),
+                URLQueryItem(name: "limit", value: String(Self.pageSize)),
+                URLQueryItem(name: "offset", value: String(offset)),
+            ])
+            for r in page {
+                byPeriod[r.period_id, default: []].append(CasaRow(
+                    mis: r.miscode, cif: r.cif, cname: r.customer_name ?? "", acct: r.account_no ?? "",
+                    type: r.product_type ?? "", gl: r.gl_code ?? "", avg: r.casa_avg, end: r.casa_end))
+            }
+            if page.count < Self.pageSize { break }
+            offset += page.count
+        }
+        let periods = pRows.map { p in
+            Period(id: p.id, unit: SourceUnit(rawValue: p.source_unit) ?? .dong, fileName: p.source_file ?? "",
+                   importedAt: Self.localTime(p.imported_at), isDemo: p.is_demo, hasAvg: p.has_avg ?? true,
+                   excluded: p.excluded_rows ?? 0, rows: byPeriod[p.id] ?? [])
+        }
+        // Nhật ký chỉ ADMIN/MANAGER đọc được; STAFF nhận danh sách rỗng.
+        let audit = ((try? await client.select("audit_logs", AuditRow.self, query: [
+            URLQueryItem(name: "select", value: "action,detail,created_at"),
+            URLQueryItem(name: "order", value: "created_at.desc"),
+            URLQueryItem(name: "limit", value: "500"),
+        ])) ?? []).reversed().map { AuditEntry(t: Self.localTime($0.created_at), role: $0.detail?["role"] ?? "", action: $0.action) }
+        return RepositorySnapshot(employees: emps, periods: periods, audit: audit)
+    }
+
+    public func savePeriod(_ period: Period) async throws {
+        let rows: [[String: Any]] = period.rows.map { r in
+            var o: [String: Any] = ["mis": r.mis, "cif": r.cif, "cname": r.cname, "acct": r.acct,
+                                    "type": r.type, "gl": r.gl, "end": r.end]
+            o["avg"] = r.avg ?? NSNull()
+            return o
+        }
+        try await client.rpc("import_period", params: ["p": [
+            "id": period.id, "unit": period.unit.rawValue, "file": period.fileName,
+            "is_demo": period.isDemo, "has_avg": period.hasAvg, "excluded": period.excluded, "rows": rows,
+        ] as [String: Any]])
+    }
+
+    public func deletePeriod(_ id: String) async throws {
+        try await client.rest("DELETE", "reporting_periods", query: [URLQueryItem(name: "id", value: "eq.\(id)")],
+                              prefer: "return=minimal")
+    }
+
+    public func saveEmployees(_ list: [Employee], previous: [Employee]) async throws {
+        if !list.isEmpty {
+            try await client.rest("POST", "employees", query: [URLQueryItem(name: "on_conflict", value: "miscode")],
+                                  json: list.map { ["miscode": $0.mis, "full_name": $0.name, "active": true] },
+                                  prefer: "resolution=merge-duplicates,return=minimal")
+        }
+        // Cán bộ bị xoá khỏi danh mục: đánh dấu ngừng hoạt động để không mất dữ liệu đã nhập.
+        let removed = Set(previous.map(\.mis)).subtracting(list.map(\.mis))
+        if !removed.isEmpty {
+            try await client.rest("PATCH", "employees",
+                                  query: [URLQueryItem(name: "miscode", value: "in.(\(removed.sorted().joined(separator: ",")))")],
+                                  json: ["active": false], prefer: "return=minimal")
+        }
+    }
+
+    public func appendAudit(_ entry: AuditEntry) async throws {
+        try await client.rest("POST", "audit_logs", json: ["action": entry.action, "detail": ["role": entry.role]],
+                              prefer: "return=minimal")
+    }
+
+    /// "2026-12-10T08:05:09.123+00:00" → giờ máy dạng Việt Nam.
+    static func localTime(_ iso: String?) -> String {
+        guard let iso else { return "" }
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = f.date(from: iso) { return Clock.nowString(d) }
+        f.formatOptions = [.withInternetDateTime]
+        if let d = f.date(from: iso) { return Clock.nowString(d) }
+        return iso
+    }
+}
