@@ -1,4 +1,7 @@
 # Đăng website công khai (site/) lên GitHub Pages: Chính sách quyền riêng tư, Hỗ trợ, Điều khoản (link bắt buộc khi nộp App Store)
+# Repo đang để Private: gói GitHub miễn phí không có Pages cho repo private, nên job chỉ kiểm tra rồi BỎ QUA
+# (không báo lỗi đỏ). Khi đã bật Pages (Settings → Pages → Source: GitHub Actions; cần gói Pro/Team cho repo
+# private, hoặc đăng site/ ở repo/host công khai khác) thì job tự đăng.
 name: Website (GitHub Pages)
 on:
   push:
@@ -19,10 +22,25 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - id: check
+        name: Kiểm tra GitHub Pages đã bật chưa
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/${{ github.repository }}/pages" >/dev/null 2>&1; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Bỏ qua đăng website::GitHub Pages chưa bật cho repo này (repo private cần gói GitHub Pro/Team). Bật ở Settings → Pages → Source: GitHub Actions rồi chạy lại workflow."
+          fi
+      - if: steps.check.outputs.enabled == 'true'
+        uses: actions/checkout@v4
+      - if: steps.check.outputs.enabled == 'true'
+        uses: actions/configure-pages@v5
+      - if: steps.check.outputs.enabled == 'true'
+        uses: actions/upload-pages-artifact@v3
         with:
           path: site
       - id: deployment
+        if: steps.check.outputs.enabled == 'true'
         uses: actions/deploy-pages@v4

@@ -56,3 +56,7 @@
 
 ## Chưa chạy
 - `xcodebuild build/test` và giao diện iOS trên Simulator (môi trường Linux). Cần chạy workflow `ios-native-test` trên Codemagic hoặc GitHub Actions.
+
+## Cập nhật 12/12/2026 (tối)
+- GitHub Actions **iOS native** đã chạy đạt trên máy macOS của GitHub, sau commit sửa lỗi `c65ba2a`: `swift test` (Linux), Supabase RLS, và **build + test app SwiftUI trên iOS Simulator**. Các lần trước bị lỗi vì `CasaManagerTests` không biên dịch được.
+- Workflow **Website (GitHub Pages)** luôn lỗi vì repo để Private, mà gói GitHub miễn phí không có Pages cho repo private. Đã sửa: kiểm tra trước, Pages chưa bật thì bỏ qua và ghi chú (không còn báo đỏ). Muốn có link Quyền riêng tư/Hỗ trợ cho App Store thì cần bật Pages (gói Pro), hoặc đăng thư mục `site/` ở chỗ công khai khác.
