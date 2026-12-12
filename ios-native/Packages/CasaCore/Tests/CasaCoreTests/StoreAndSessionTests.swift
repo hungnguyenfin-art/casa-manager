@@ -408,3 +408,91 @@ final class RefreshTests: XCTestCase {
         XCTAssertNil(c.session)
     }
 }
+
+@MainActor
+final class SignUpTests: XCTestCase {
+    let config = SupabaseConfig(url: URL(string: "https://demo-project.supabase.co")!, anonKey: "sb_publishable_test")
+    func dir() -> URL { FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString) }
+
+    func testInputValidation() throws {
+        let ok = try SignUpInput.validate(email: " Moi@Demo.VN ", password: "abc12345", confirm: "abc12345",
+                                          fullName: " Cán Bộ Mới ", miscode: " d01800420 ", note: "")
+        XCTAssertEqual(ok, SignUpInput(email: "moi@demo.vn", password: "abc12345", fullName: "Cán Bộ Mới", miscode: "D01800420", note: nil))
+        XCTAssertThrowsError(try SignUpInput.validate(email: "x@y.vn", password: "abcdefgh", confirm: "abcdefgh", fullName: "Ab", miscode: "", note: ""), "mật khẩu không có số")
+        XCTAssertThrowsError(try SignUpInput.validate(email: "x@y.vn", password: "abc12345", confirm: "abc12346", fullName: "Ab", miscode: "", note: ""), "không khớp")
+        XCTAssertThrowsError(try SignUpInput.validate(email: "xy.vn", password: "abc12345", confirm: "abc12345", fullName: "Ab", miscode: "", note: ""), "email")
+        XCTAssertThrowsError(try SignUpInput.validate(email: "x@y.vn", password: "abc12345", confirm: "abc12345", fullName: "", miscode: "", note: ""), "họ tên")
+        XCTAssertThrowsError(try SignUpInput.validate(email: "x@y.vn", password: "abc12345", confirm: "abc12345", fullName: "Ab", miscode: "D0;1", note: ""), "MISCODE")
+    }
+
+    func testSignUpPendingApproval() async throws {
+        var signupBody: [String: Any] = [:]
+        let t = MockTransport { req in
+            let path = req.url!.path
+            if path.hasSuffix("/auth/v1/signup") {
+                signupBody = (try? JSONSerialization.jsonObject(with: req.httpBody!)) as? [String: Any] ?? [:]
+                return (200, ["access_token": "AT", "refresh_token": "RT", "expires_in": 3600, "user": ["id": "u-new", "email": "moi@demo.vn"]])
+            }
+            if path.hasSuffix("/rest/v1/user_roles") { return (200, [Any]()) }
+            if path.hasSuffix("/rest/v1/account_requests") { return (200, [["status": "PENDING"]]) }
+            if path.hasSuffix("/auth/v1/logout") { return (204, [String: Any]()) }
+            return (404, ["message": "?"])
+        }
+        let storage = MemorySessionStorage()
+        let s = SessionController(config: config, storage: storage, transport: t, demoDirectory: dir())
+        let r = try await s.signUp(email: "Moi@demo.vn", password: "abc12345", confirm: "abc12345",
+                                   fullName: "Cán Bộ Mới", miscode: "d01800420", note: "PGD 1")
+        XCTAssertEqual(r, .pendingApproval)
+        XCTAssertNil(s.store, "chưa được duyệt thì không vào app")
+        XCTAssertNil(storage.session, "không giữ phiên của tài khoản chưa duyệt")
+        XCTAssertEqual(signupBody["email"] as? String, "moi@demo.vn")
+        let meta = signupBody["data"] as? [String: Any]
+        XCTAssertEqual(meta?["full_name"] as? String, "Cán Bộ Mới")
+        XCTAssertEqual(meta?["miscode"] as? String, "D01800420")
+        XCTAssertEqual(meta?["note"] as? String, "PGD 1")
+        XCTAssertNil(signupBody["role"], "app không tự gửi vai trò")
+    }
+
+    func testSignUpNeedsEmailConfirmationAndExisting() async throws {
+        let t1 = MockTransport { _ in (200, ["id": "u-x", "email": "moi@demo.vn", "identities": [["id": "1"]]]) }
+        let s1 = SessionController(config: config, storage: MemorySessionStorage(), transport: t1, demoDirectory: dir())
+        let r = try await s1.signUp(email: "moi@demo.vn", password: "abc12345", confirm: "abc12345", fullName: "Ab", miscode: "", note: "")
+        XCTAssertEqual(r, .confirmEmail)
+
+        let t2 = MockTransport { _ in (200, ["id": "u-x", "email": "moi@demo.vn", "identities": [Any]()]) }
+        let s2 = SessionController(config: config, storage: MemorySessionStorage(), transport: t2, demoDirectory: dir())
+        do { _ = try await s2.signUp(email: "moi@demo.vn", password: "abc12345", confirm: "abc12345", fullName: "Ab", miscode: "", note: ""); XCTFail() }
+        catch { XCTAssertTrue(error.localizedDescription.contains("đã có tài khoản")) }
+
+        let t3 = MockTransport { _ in (422, ["code": 422, "error_code": "signup_disabled", "msg": "Signups not allowed for this instance"]) }
+        let s3 = SessionController(config: config, storage: MemorySessionStorage(), transport: t3, demoDirectory: dir())
+        do { _ = try await s3.signUp(email: "moi@demo.vn", password: "abc12345", confirm: "abc12345", fullName: "Ab", miscode: "", note: ""); XCTFail() }
+        catch { XCTAssertTrue(error.localizedDescription.contains("tắt chức năng mở tài khoản")) }
+    }
+
+    func testPendingLoginMessage() async {
+        let t = MockTransport { req in
+            let path = req.url!.path
+            if path.hasSuffix("/auth/v1/token") { return (200, ["access_token": "AT", "refresh_token": "RT", "expires_in": 3600, "user": ["id": "u-new", "email": "moi@demo.vn"]]) }
+            if path.hasSuffix("/rest/v1/user_roles") { return (200, [Any]()) }
+            if path.hasSuffix("/rest/v1/account_requests") { return (200, [["status": "PENDING"]]) }
+            return (204, [String: Any]())
+        }
+        let s = SessionController(config: config, storage: MemorySessionStorage(), transport: t, demoDirectory: dir())
+        do { try await s.signIn(email: "moi@demo.vn", password: "abc12345"); XCTFail() }
+        catch { XCTAssertTrue(error.localizedDescription.contains("chờ quản trị viên duyệt")) }
+    }
+
+    func testApproveSendsRPC() async throws {
+        let t = MockTransport { _ in (204, [String: Any]()) }
+        let c = SupabaseClient(config: config, transport: t, storage: MemorySessionStorage(
+            AuthSession(accessToken: "AT", refreshToken: "RT", expiresAt: Date().addingTimeInterval(3600), userID: "admin", email: "a@b.vn")))
+        try await c.approveAccount(userID: "u-new", role: .staff, miscode: "D01800420")
+        let req = t.requests.last!
+        XCTAssertTrue(req.url!.path.hasSuffix("/rest/v1/rpc/approve_account"))
+        let body = try JSONSerialization.jsonObject(with: req.httpBody!) as! [String: Any]
+        XCTAssertEqual(body["p_user"] as? String, "u-new")
+        XCTAssertEqual(body["p_role"] as? String, "STAFF")
+        XCTAssertEqual(body["p_miscode"] as? String, "D01800420")
+    }
+}

@@ -462,6 +462,119 @@ end;
 $$;
 revoke all on function public.import_period(jsonb) from public, anon;
 grant execute on function public.import_period(jsonb) to authenticated;
+
+-- ===================== migrations/007_account_requests.sql =====================
+-- CASA Manager – Mở tài khoản mới từ màn hình đăng nhập (đăng ký công khai, CHỜ ADMIN DUYỆT).
+--
+-- Ai cũng có thể tạo tài khoản đăng nhập, nhưng tài khoản mới KHÔNG có dòng trong user_roles nên mọi chính sách
+-- RLS (my_role() là null) đều từ chối: không xem được số liệu nào. ADMIN xem danh sách yêu cầu trong app, chọn
+-- vai trò (STAFF phải gắn MISCODE) rồi duyệt; lúc đó mới có quyền.
+--
+-- Họ tên / MISCODE người đăng ký nhập được gửi trong user metadata khi đăng ký; trigger trên auth.users chép sang
+-- bảng account_requests (chạy cả khi Supabase bật xác nhận email – lúc đó chưa có phiên để gọi API).
+
+create table if not exists public.account_requests (
+  user_id     uuid primary key references auth.users(id) on delete cascade,
+  email       text not null,
+  full_name   text not null,
+  miscode     text,
+  note        text,
+  status      text not null default 'PENDING' check (status in ('PENDING', 'APPROVED', 'REJECTED')),
+  created_at  timestamptz not null default now(),
+  decided_at  timestamptz,
+  decided_by  uuid
+);
+alter table public.account_requests enable row level security;
+
+-- Người đăng ký chỉ thấy yêu cầu của mình; ADMIN thấy tất cả. Không ai sửa trực tiếp (chỉ qua hàm duyệt).
+create policy acc_req_select on public.account_requests for select to authenticated
+  using (user_id = auth.uid() or public.my_role() = 'ADMIN');
+create policy acc_req_admin_update on public.account_requests for update to authenticated
+  using (public.my_role() = 'ADMIN') with check (public.my_role() = 'ADMIN');
+grant select, update on public.account_requests to authenticated;
+
+-- Tạo yêu cầu khi có tài khoản mới. Làm sạch dữ liệu, KHÔNG được làm hỏng việc đăng ký nếu metadata lạ.
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  meta jsonb := coalesce(new.raw_user_meta_data, '{}'::jsonb);
+  fname text := left(btrim(coalesce(meta->>'full_name', '')), 120);
+  mis text := upper(btrim(coalesce(meta->>'miscode', '')));
+begin
+  if mis !~ '^[A-Z0-9]{3,20}$' then mis := null; end if;
+  insert into public.account_requests (user_id, email, full_name, miscode, note)
+  values (new.id, coalesce(new.email, ''), case when fname = '' then coalesce(new.email, '') else fname end,
+          mis, nullif(left(btrim(coalesce(meta->>'note', '')), 300), ''))
+  on conflict (user_id) do nothing;
+  return new;
+exception when others then
+  return new;   -- không chặn đăng ký vì lỗi ghi yêu cầu
+end;
+$$;
+revoke all on function public.handle_new_user() from public, anon, authenticated;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- ADMIN duyệt: cấp vai trò (STAFF phải có MISCODE thuộc danh mục cán bộ đang hoạt động).
+create or replace function public.approve_account(p_user uuid, p_role app_role, p_miscode text default null)
+returns void
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  mis text := nullif(upper(btrim(coalesce(p_miscode, ''))), '');
+begin
+  if public.my_role() is distinct from 'ADMIN' then
+    raise exception 'Chỉ ADMIN được duyệt tài khoản' using errcode = '42501';
+  end if;
+  if p_user = auth.uid() then
+    raise exception 'Không tự đổi quyền của chính mình';
+  end if;
+  if not exists (select 1 from public.account_requests where user_id = p_user) then
+    raise exception 'Không có yêu cầu mở tài khoản này';
+  end if;
+  if p_role = 'STAFF' and (mis is null or not exists (select 1 from public.employees where miscode = mis and active)) then
+    raise exception 'STAFF phải gắn MISCODE có trong danh mục cán bộ đang hoạt động';
+  end if;
+  insert into public.user_roles (user_id, role, miscode) values (p_user, p_role, mis)
+  on conflict (user_id) do update set role = excluded.role, miscode = excluded.miscode;
+  update public.account_requests
+     set status = 'APPROVED', decided_at = now(), decided_by = auth.uid(), miscode = coalesce(mis, miscode)
+   where user_id = p_user;
+end;
+$$;
+
+-- ADMIN từ chối: gỡ mọi quyền (nếu có) và đánh dấu từ chối.
+create or replace function public.reject_account(p_user uuid)
+returns void
+language plpgsql
+security invoker
+set search_path = public
+as $$
+begin
+  if public.my_role() is distinct from 'ADMIN' then
+    raise exception 'Chỉ ADMIN được từ chối tài khoản' using errcode = '42501';
+  end if;
+  if p_user = auth.uid() then
+    raise exception 'Không tự gỡ quyền của chính mình';
+  end if;
+  delete from public.user_roles where user_id = p_user;
+  update public.account_requests
+     set status = 'REJECTED', decided_at = now(), decided_by = auth.uid()
+   where user_id = p_user;
+end;
+$$;
+revoke all on function public.approve_account(uuid, app_role, text) from public, anon;
+revoke all on function public.reject_account(uuid) from public, anon;
+grant execute on function public.approve_account(uuid, app_role, text) to authenticated;
+grant execute on function public.reject_account(uuid) to authenticated;
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
@@ -590,6 +703,15 @@ function parseNum(v){if(typeof v==="number")return Number.isFinite(v)?v:NaN;let 
  else if(lc>-1){const p=s.split(",");if(p.length>2||p[p.length-1].length===3){if(!thGroups(s,","))return NaN;s=p.join("")}else s=s.replace(",",".")}
  else if(ld>-1){const p=s.split(".");if(p.length>2||p[p.length-1].length===3){if(!thGroups(s,"."))return NaN;s=p.join("")}}
  if(!/^-?\d*\.?\d+$/.test(s))return NaN;const n=Number(s);return neg?-n:n}
+// Bảng dữ liệu của một trang tính: mỗi dòng chỉ dài tới ô có dữ liệu cuối cùng CỦA DÒNG ĐÓ.
+// sheet_to_json(defval:"") kéo mọi dòng ra bằng vùng của trang: một ô lạc ở cột XFD (file xuất từ hệ thống)
+// biến 30.000 dòng thành 30.000 × 16.384 ô → trình duyệt/app treo hoặc bị đóng.
+function sheetAOA(ws){
+ if(!ws||!ws["!ref"])return[];const rg=XLSX.utils.decode_range(ws["!ref"]),out=[];
+ for(const k in ws){if(k[0]==="!")continue;const c=ws[k];if(!c||c.v===undefined||c.v===null||c.t==="z")continue;
+  const a=XLSX.utils.decode_cell(k),i=a.r-rg.s.r,j=a.c-rg.s.c;if(i<0||j<0)continue;
+  while(out.length<=i)out.push([]);const r=out[i];while(r.length<j)r.push("");r[j]=c.v}
+ for(let i=0;i<out.length;i++)if(!out[i])out[i]=[];return out}
 // CSV: UTF-8, UTF-16 (có BOM) hoặc bảng mã Windows tiếng Việt (1258) của Excel Windows cũ
 function decodeCSV(b){if(b[0]===0xFF&&b[1]===0xFE)return new TextDecoder("utf-16le").decode(b);if(b[0]===0xFE&&b[1]===0xFF)return new TextDecoder("utf-16be").decode(b);
  try{return new TextDecoder("utf-8",{fatal:true}).decode(b)}catch(e){return new TextDecoder("windows-1258").decode(b)}}
@@ -598,7 +720,7 @@ async function readWorkbook(file){const name=file.name.toLowerCase();
  return XLSX.read(await file.arrayBuffer(),{type:"array"})}
 function validate(aoa,hi,map,emps,flt){
  const empMap=new Map(emps.map(e=>[e.mis,e.name]));const nameIdx=new Map();for(const e of emps){const k=norm(e.name);nameIdx.set(k,nameIdx.has(k)?"__dup":e.mis)}const rows=[],status=[],seen=new Set(),owner=new Map();let nonKKH=0,blank=0;
- const g=(r,k)=>map[k]>=0?r[map[k]]:"";
+ const g=(r,k)=>map[k]>=0?(r[map[k]]??""):"";
  for(let i=hi+1;i<aoa.length;i++){const r=aoa[i]||[];const line=i+1;
   if(!r.some(c=>String(c??"").trim()!=="")){blank++;continue}
   const o={line,mis:"",staff:String(g(r,"staff")).trim(),cif:String(g(r,"cif")).trim(),cname:String(g(r,"cname")).trim(),acct:String(g(r,"acct")).trim(),type:String(g(r,"type")).trim(),gl:glNorm(g(r,"gl")),avg:null,end:parseNum(g(r,"end"))};
@@ -699,17 +821,17 @@ function DataManager({emps,periods,onImport,onDelete,onDemo,onBackup,onRestore,t
  const [busy,setBusy]=useState(false);const [over,setOver]=useState(false);const [filter,setFilter]=useState("all");const [err,setErr]=useState("");
  const mode="gl",flt=null;const reqOf=f=>f.req;
  const fileRef=useRef(null),restRef=useRef(null);
- const aoa=useMemo(()=>wb&&sheet?XLSX.utils.sheet_to_json(wb.Sheets[sheet],{header:1,raw:true,defval:""}):[],[wb,sheet]);
+ const aoa=useMemo(()=>wb&&sheet?sheetAOA(wb.Sheets[sheet]):[],[wb,sheet]);
  const hdr=aoa[hi]||[];
  const d1904=!!wb?.Workbook?.WBProps?.date1904;
- const rd=useMemo(()=>wb?findReportDate([{name:sheet,aoa},...wb.SheetNames.filter(n=>n!==sheet).map(n=>({name:n,aoa:XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:""})}))],hi,d1904):null,[wb,sheet,aoa,hi,d1904]);
+ const rd=useMemo(()=>wb?findReportDate([{name:sheet,aoa},...wb.SheetNames.filter(n=>n!==sheet).map(n=>({name:n,aoa:sheetAOA(wb.Sheets[n])}))],hi,d1904):null,[wb,sheet,aoa,hi,d1904]);
  const c5=useMemo(()=>findDataDate(aoa,d1904),[aoa,d1904]);
  const dd=rd?{...rd,src:"den"}:(c5?{...c5,src:"c5"}:null);const pid=dd?dd.id:"";
  const missing=FIELDS.filter(f=>reqOf(f)&&!(map[f.k]>=0));
  const noCodes=false;
  const dupCols=Object.values(map).filter(v=>v>=0).length!==new Set(Object.values(map).filter(v=>v>=0)).size;
  const res=useMemo(()=>stage>=2&&!missing.length&&!noCodes?validate(aoa,hi,map,emps,flt):null,[stage,aoa,hi,map,emps,flt,mode]);
- const pickSheet=(w,s)=>{const a=XLSX.utils.sheet_to_json(w.Sheets[s],{header:1,raw:true,defval:""});const h=findHeader(a);setSheet(s);setHi(h);setMap(guessMap(a[h]||[]))};
+ const pickSheet=(w,s)=>{const a=sheetAOA(w.Sheets[s]);const h=findHeader(a);setSheet(s);setHi(h);setMap(guessMap(a[h]||[]))};
  async function load(file){setErr("");if(!file)return;if(!/\.(xlsx|xls|csv|txt)$/i.test(file.name)){setErr("Chỉ hỗ trợ file .xlsx, .xls hoặc .csv");return}
   setBusy(true);try{const w=await readWorkbook(file);if(!w.SheetNames.length)throw new Error("File không có trang tính");setWb(w);setFname(file.name);pickSheet(w,w.SheetNames[0]);setStage(1)}catch(e){setErr("Không đọc được file: "+e.message)}finally{setBusy(false);if(fileRef.current)fileRef.current.value=""/* chọn lại đúng file đó (đã sửa) vẫn đọc lại */}}
  function reset(){setStage(0);setWb(null);setFname("");setErr("");if(fileRef.current)fileRef.current.value=""}

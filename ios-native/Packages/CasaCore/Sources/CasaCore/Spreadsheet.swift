@@ -212,8 +212,12 @@ private final class XMLSharedStrings: NSObject, XMLParserDelegate {
 }
 
 private final class XMLSheet: NSObject, XMLParserDelegate {
+    /// Giới hạn của Excel – ô vượt giới hạn (file hỏng) bị bỏ qua.
+    static let maxRows = 1_048_576, maxCols = 16_384
     let shared: [String]
-    var rows: [Int: [Int: CellValue]] = [:]
+    /// Mỗi dòng chỉ dài tới ô có dữ liệu cuối cùng CỦA DÒNG ĐÓ (không kéo mọi dòng ra bằng dòng rộng nhất).
+    /// Trước đây một ô lạc ở cột XFD làm 30.000 dòng × 16.384 cột → hơn 6 GB bộ nhớ → app bị iOS đóng (crash).
+    var out: [[CellValue]] = []
     var rowIndex = -1
     var nextCol = 0
     var cellCol = 0
@@ -225,11 +229,7 @@ private final class XMLSheet: NSObject, XMLParserDelegate {
 
     static func parse(_ d: Data, shared: [String]) -> SheetRows {
         let h = XMLSheet(shared: shared); let p = XMLParser(data: d); p.delegate = h; _ = p.parse()
-        guard let maxRow = h.rows.keys.max() else { return [] }
-        let width = (h.rows.values.compactMap { $0.keys.max() }.max() ?? -1) + 1
-        return (0...maxRow).map { r in
-            (0..<width).map { c in h.rows[r]?[c] ?? .empty }
-        }
+        return h.out
     }
 
     func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?,
@@ -273,9 +273,18 @@ private final class XMLSheet: NSObject, XMLParserDelegate {
                 else if let d = Double(value.trimmingCharacters(in: .whitespaces)) { cell = .number(d) }
                 else { cell = .text(value) }
             }
-            if cell != .empty, rowIndex >= 0 { rows[rowIndex, default: [:]][cellCol] = cell }
+            store(cell)
         default: break
         }
+    }
+
+    private func store(_ cell: CellValue) {
+        // Ô trống (thường chỉ có định dạng) không làm dòng dài thêm.
+        guard cell != .empty, rowIndex >= 0, rowIndex < Self.maxRows, cellCol >= 0, cellCol < Self.maxCols else { return }
+        if rowIndex >= out.count { out.append(contentsOf: repeatElement([], count: rowIndex - out.count + 1)) }
+        let n = out[rowIndex].count
+        if cellCol >= n { out[rowIndex].append(contentsOf: repeatElement(CellValue.empty, count: cellCol - n + 1)) }
+        out[rowIndex][cellCol] = cell
     }
 }
 

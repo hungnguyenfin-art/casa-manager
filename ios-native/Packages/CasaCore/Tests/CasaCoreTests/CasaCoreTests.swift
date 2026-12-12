@@ -491,6 +491,20 @@ final class FileReadingTests: XCTestCase {
         XCTAssertEqual(try CSVReader.parse(latin)[1][1], .text("café"))
     }
 
+    /// Một ô lạc ở cột XFD không được kéo mọi dòng ra 16.384 cột (trước đây: hết bộ nhớ → app bị đóng).
+    func testStrayFarCellDoesNotExpandRows() throws {
+        let wb = try SpreadsheetReader.read(data: Golden.fixture("stray_far_cell.xlsx"), fileName: "x.xlsx")
+        let rows = wb.sheets[0].rows
+        XCTAssertEqual(rows.count, 203)
+        XCTAssertEqual(rows[1].count, 8, "dòng tiêu đề chỉ dài tới ô cuối có dữ liệu")
+        XCTAssertEqual(rows.dropLast().map(\.count).max(), 8)
+        XCTAssertEqual(rows.last?.count, 16_384)
+        let hi = ColumnMapper.findHeader(rows)
+        let r = Validator.validate(rows: rows, headerIndex: hi, map: ColumnMapper.guess(header: rows[hi]), employees: DefaultEmployees.all)
+        XCTAssertEqual(r.rows.count, 200)
+        XCTAssertEqual(ReportDate.find(in: wb.sheets, headerRow: hi)?.id, "2026-11-30")
+    }
+
     func testDate1904RealFile() throws {
         let wb = try SpreadsheetReader.read(data: Golden.fixture("date1904.xlsx"), fileName: "date1904.xlsx")
         XCTAssertTrue(wb.date1904)

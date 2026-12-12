@@ -143,3 +143,58 @@ exception when insufficient_privilege then null; end $$;
 reset role;
 select pg_temp.check((select count(*) from public.casa_records) = 3, 'không ai TRUNCATE được bảng (TRUNCATE bỏ qua RLS)');
 \echo 'TẤT CẢ KIỂM TRA RLS ĐỀU ĐẠT'
+
+-- ===== Mở tài khoản mới (migration 007) =====
+reset role;
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('00000000-0000-0000-0000-0000000000e1', 'moi@demo.vn', '{"full_name":"  Cán Bộ Mới ","miscode":" d01800420 ","note":"PGD 1"}'),
+  ('00000000-0000-0000-0000-0000000000e2', 'la@demo.vn', '{"full_name":123,"miscode":"x; drop table"}');
+select pg_temp.check((select full_name = 'Cán Bộ Mới' and miscode = 'D01800420' and status = 'PENDING'
+  from public.account_requests where user_id = '00000000-0000-0000-0000-0000000000e1'), 'đăng ký tạo yêu cầu chờ duyệt (đã làm sạch)');
+select pg_temp.check((select miscode is null from public.account_requests where user_id = '00000000-0000-0000-0000-0000000000e2'), 'MISCODE lạ bị bỏ, đăng ký không lỗi');
+
+select pg_temp.login('00000000-0000-0000-0000-0000000000e1');
+select pg_temp.check((select count(*) from public.casa_records) = 0, 'tài khoản mới chưa duyệt: không thấy số liệu');
+select pg_temp.check((select count(*) from public.reporting_periods) = 0, 'tài khoản mới chưa duyệt: không thấy kỳ');
+select pg_temp.check((select count(*) from public.account_requests) = 1, 'người đăng ký chỉ thấy yêu cầu của mình');
+do $$ begin
+  perform public.approve_account('00000000-0000-0000-0000-0000000000e1', 'ADMIN', null);
+  raise exception 'KIỂM TRA THẤT BẠI: tự duyệt mình';
+exception when insufficient_privilege then null; end $$;
+select pg_temp.check(true, 'người chưa có quyền không tự duyệt được');
+update public.account_requests set status = 'APPROVED';
+select pg_temp.check((select status from public.account_requests where user_id = auth.uid()) = 'PENDING', 'không tự sửa trạng thái yêu cầu');
+do $$ begin
+  insert into public.user_roles values (auth.uid(), 'ADMIN', null);
+  raise exception 'KIỂM TRA THẤT BẠI: tự cấp quyền';
+exception when insufficient_privilege then null; end $$;
+select pg_temp.check(true, 'không tự thêm user_roles');
+
+reset role;
+select pg_temp.login('00000000-0000-0000-0000-00000000000b');
+do $$ begin
+  perform public.approve_account('00000000-0000-0000-0000-0000000000e1', 'STAFF', 'D01800420');
+  raise exception 'KIỂM TRA THẤT BẠI: MANAGER duyệt';
+exception when insufficient_privilege then null; end $$;
+select pg_temp.check(true, 'MANAGER không duyệt được');
+
+reset role;
+select pg_temp.login('00000000-0000-0000-0000-00000000000a');
+select pg_temp.check((select count(*) from public.account_requests where status = 'PENDING') >= 2, 'ADMIN thấy các yêu cầu chờ duyệt');
+do $$ begin
+  perform public.approve_account('00000000-0000-0000-0000-0000000000e1', 'STAFF', null);
+  raise exception 'KIỂM TRA THẤT BẠI: STAFF thiếu MISCODE';
+exception when raise_exception then
+  if sqlerrm like 'KIỂM TRA%' then raise; end if;
+end $$;
+select pg_temp.check(true, 'STAFF phải có MISCODE');
+select public.approve_account('00000000-0000-0000-0000-0000000000e1', 'STAFF', 'd01800420');
+select pg_temp.check((select role = 'STAFF' and miscode = 'D01800420' from public.user_roles where user_id = '00000000-0000-0000-0000-0000000000e1'), 'ADMIN duyệt: cấp STAFF + MISCODE');
+select public.reject_account('00000000-0000-0000-0000-0000000000e2');
+select pg_temp.check((select status from public.account_requests where user_id = '00000000-0000-0000-0000-0000000000e2') = 'REJECTED', 'ADMIN từ chối');
+
+reset role;
+select pg_temp.login('00000000-0000-0000-0000-0000000000e1');
+select pg_temp.check((select count(*) from public.casa_records) = (select count(*) from public.casa_records where miscode = 'D01800420'), 'sau khi duyệt: STAFF chỉ thấy khách hàng của mình');
+reset role;
+\echo 'TẤT CẢ KIỂM TRA MỞ TÀI KHOẢN ĐỀU ĐẠT'

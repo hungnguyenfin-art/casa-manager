@@ -151,6 +151,65 @@ public final class SupabaseClient: @unchecked Sendable {
         storage.save(s)
     }
 
+    public enum SignUpOutcome: Equatable, Sendable {
+        /// Supabase bật xác nhận email: người dùng mở email để kích hoạt rồi mới đăng nhập được.
+        case confirmEmail
+        /// Tài khoản đã tạo và đăng nhập được (chưa có quyền tới khi ADMIN duyệt).
+        case signedIn
+    }
+
+    /// Mở tài khoản mới (`/auth/v1/signup`). Họ tên / MISCODE / ghi chú đi kèm trong user metadata;
+    /// máy chủ (trigger `handle_new_user`) chép sang `account_requests` để ADMIN duyệt.
+    public func signUp(email: String, password: String, fullName: String, miscode: String?, note: String?) async throws -> SignUpOutcome {
+        var meta: [String: Any] = ["full_name": fullName]
+        if let miscode, !miscode.isEmpty { meta["miscode"] = miscode }
+        if let note, !note.isEmpty { meta["note"] = note }
+        var req = URLRequest(url: config.url.appendingPathComponent("auth/v1/signup"))
+        req.httpMethod = "POST"
+        req.httpBody = try JSONSerialization.data(withJSONObject: ["email": email, "password": password, "data": meta])
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue(config.anonKey, forHTTPHeaderField: "apikey")
+        let (data, resp) = try await transport.send(req)
+        guard (200..<300).contains(resp.statusCode) else { throw Self.signUpError(from: data, status: resp.statusCode) }
+        let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+        if obj["access_token"] != nil {
+            struct R: Decodable {
+                let access_token: String; let refresh_token: String; let expires_in: Double?; let expires_at: Double?
+                struct U: Decodable { let id: String; let email: String? }
+                let user: U
+            }
+            let t = try JSONDecoder().decode(R.self, from: data)
+            let exp = t.expires_at.map { Date(timeIntervalSince1970: $0) } ?? Date().addingTimeInterval(t.expires_in ?? 3600)
+            setSession(AuthSession(accessToken: t.access_token, refreshToken: t.refresh_token, expiresAt: exp,
+                                   userID: t.user.id, email: t.user.email ?? email))
+            return .signedIn
+        }
+        // Supabase trả user không có danh tính khi email đã đăng ký (để không lộ email nào đã có tài khoản).
+        if let ids = obj["identities"] as? [Any], ids.isEmpty {
+            throw CasaError.server("Email này đã có tài khoản. Hãy đăng nhập, hoặc liên hệ quản trị viên nếu quên mật khẩu.")
+        }
+        return .confirmEmail
+    }
+
+    static func signUpError(from data: Data, status: Int) -> CasaError {
+        let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+        let code = (obj["error_code"] as? String) ?? (obj["code"] as? String) ?? ""
+        let msg = ((obj["msg"] as? String) ?? (obj["message"] as? String) ?? "").lowercased()
+        if code == "user_already_exists" || code == "email_exists" || msg.contains("already registered") {
+            return .server("Email này đã có tài khoản. Hãy đăng nhập.")
+        }
+        if code == "signup_disabled" || msg.contains("signups not allowed") {
+            return .server("Máy chủ đang tắt chức năng mở tài khoản. Liên hệ quản trị viên chi nhánh.")
+        }
+        if code == "weak_password" || msg.contains("password") {
+            return .server("Mật khẩu chưa đủ mạnh: dùng ít nhất 8 ký tự, có chữ và số.")
+        }
+        if code == "email_address_invalid" || (msg.contains("invalid") && msg.contains("email")) {
+            return .server("Email không hợp lệ.")
+        }
+        return error(from: data, status: status)
+    }
+
     private func tokenRequest(grant: String, body: Data) async throws -> AuthSession {
         var comps = URLComponents(url: config.url.appendingPathComponent("auth/v1/token"), resolvingAgainstBaseURL: false)!
         comps.queryItems = [URLQueryItem(name: "grant_type", value: grant)]
@@ -235,6 +294,27 @@ public final class SupabaseClient: @unchecked Sendable {
 
 // MARK: - Hồ sơ người dùng
 
+/// Yêu cầu mở tài khoản (bảng account_requests).
+public struct AccountRequest: Decodable, Identifiable, Hashable, Sendable {
+    public let user_id: String
+    public let email: String
+    public let full_name: String
+    public let miscode: String?
+    public let note: String?
+    public let status: String
+    public let created_at: String
+    public var id: String { user_id }
+    public var isPending: Bool { status == "PENDING" }
+    public var statusTitle: String {
+        switch status {
+        case "PENDING": return "Chờ duyệt"
+        case "APPROVED": return "Đã duyệt"
+        case "REJECTED": return "Đã từ chối"
+        default: return status
+        }
+    }
+}
+
 public struct UserProfile: Equatable, Sendable {
     public let role: Role
     public let mis: String?
@@ -250,12 +330,41 @@ extension SupabaseClient {
             URLQueryItem(name: "user_id", value: "eq.\(uid)"),
         ])
         guard let r = rows.first, let role = Role(rawValue: r.role) else {
-            throw CasaError.server("Tài khoản chưa được cấp vai trò. Liên hệ quản trị viên chi nhánh.")
+            // Chưa có quyền: báo theo trạng thái yêu cầu mở tài khoản (nếu có).
+            struct Req: Decodable { let status: String }
+            let req = (try? await select("account_requests", Req.self, query: [
+                URLQueryItem(name: "select", value: "status"),
+                URLQueryItem(name: "user_id", value: "eq.\(uid)"),
+            ]))?.first
+            switch req?.status {
+            case "PENDING": throw CasaError.server("Tài khoản đang chờ quản trị viên duyệt. Bạn sẽ đăng nhập được sau khi được cấp quyền.")
+            case "REJECTED": throw CasaError.server("Yêu cầu mở tài khoản đã bị từ chối. Liên hệ quản trị viên chi nhánh.")
+            default: throw CasaError.server("Tài khoản chưa được cấp vai trò. Liên hệ quản trị viên chi nhánh.")
+            }
         }
         if role == .staff, (r.miscode ?? "").isEmpty {
             throw CasaError.server("Tài khoản STAFF chưa được gắn MISCODE. Liên hệ quản trị viên.")
         }
         return UserProfile(role: role, mis: r.miscode)
+    }
+
+    // MARK: Duyệt tài khoản mới (ADMIN)
+
+    public func accountRequests() async throws -> [AccountRequest] {
+        try await select("account_requests", AccountRequest.self, query: [
+            URLQueryItem(name: "select", value: "user_id,email,full_name,miscode,note,status,created_at"),
+            URLQueryItem(name: "order", value: "created_at.desc"),
+        ])
+    }
+
+    public func approveAccount(userID: String, role: Role, miscode: String?) async throws {
+        var p: [String: Any] = ["p_user": userID, "p_role": role.rawValue]
+        p["p_miscode"] = (miscode?.isEmpty == false) ? miscode! : NSNull()
+        try await rpc("approve_account", params: p)
+    }
+
+    public func rejectAccount(userID: String) async throws {
+        try await rpc("reject_account", params: ["p_user": userID])
     }
 
     /// Gửi yêu cầu xoá tài khoản (Apple mục 5.1.1(v)).

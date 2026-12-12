@@ -10,6 +10,7 @@
 		275E302BDD32EE331430AF17 /* ImportModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC5D8A6FFEDD29F1C9462320 /* ImportModel.swift */; };
 		28FA7095C7F59AB5B38292F6 /* StaffViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC36881E3A2DD3E0A21EEE0B /* StaffViews.swift */; };
 		29C8B66F47DDA4FD3C911860 /* CasaCore in Frameworks */ = {isa = PBXBuildFile; productRef = 1353BE966F2E5932FA35C937 /* CasaCore */; };
+		6EC5E3988427D9353C916845 /* AccountRequestsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DE9B29309B10162F4CB40AA /* AccountRequestsView.swift */; };
 		71115DC0CF70EA38975BB8E8 /* OverviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFDCCB3B86672EC25C870188 /* OverviewView.swift */; };
 		752047EBF01EB12DC4738A2B /* AppLayerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB4D1E84655A89575303319B /* AppLayerTests.swift */; };
 		77A089DE3750BECFF10A7B66 /* MoversView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A402F42E5035AC5F8F3C720 /* MoversView.swift */; };
@@ -25,6 +26,7 @@
 		BD0C776101830D45A5A9CDCA /* Security.swift in Sources */ = {isa = PBXBuildFile; fileRef = A94B23CA75019D6DBCD09B51 /* Security.swift */; };
 		EF63E55965F03BA4F16C6573 /* DataViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C40C6B00CB1604C13F46514 /* DataViews.swift */; };
 		F11E2B1BF7CE1F3C737C23A3 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B404B57BCA021AB3C4DE2AB0 /* LoginView.swift */; };
+		FEFC1C8D5DA399D3CC84A194 /* SignUpView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 313BAF18E8D34163E781C1A9 /* SignUpView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -41,6 +43,7 @@
 		1A8BA0F625D11578C48125E1 /* CasaCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = CasaCore; path = Packages/CasaCore; sourceTree = SOURCE_ROOT; };
 		1C40C6B00CB1604C13F46514 /* DataViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataViews.swift; sourceTree = "<group>"; };
 		2A1B428FE823C43670A116B4 /* CasaManagerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CasaManagerApp.swift; sourceTree = "<group>"; };
+		313BAF18E8D34163E781C1A9 /* SignUpView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignUpView.swift; sourceTree = "<group>"; };
 		3E15E0089149B91F6482A7B7 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		3F2E0408BDFA679C82FA8636 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		5A402F42E5035AC5F8F3C720 /* MoversView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoversView.swift; sourceTree = "<group>"; };
@@ -48,6 +51,7 @@
 		78CAC604F1B6B689AB2384E2 /* Supabase.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Supabase.xcconfig; sourceTree = "<group>"; };
 		86F02FCD22352A7C30F32297 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		89B4FA302F81F81AA21A4E76 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		8DE9B29309B10162F4CB40AA /* AccountRequestsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountRequestsView.swift; sourceTree = "<group>"; };
 		A94B23CA75019D6DBCD09B51 /* Security.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Security.swift; sourceTree = "<group>"; };
 		A98BCD3D1A297DAD2F1C5AF3 /* ExportViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportViews.swift; sourceTree = "<group>"; };
 		ADC4BA21ACBE31313E3A4C56 /* CasaManager.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = CasaManager.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -187,6 +191,7 @@
 		B56670ACB08A6295E60C7744 /* Settings */ = {
 			isa = PBXGroup;
 			children = (
+				8DE9B29309B10162F4CB40AA /* AccountRequestsView.swift */,
 				6C34551A6B3D1FE79FB9DF4E /* SettingsViews.swift */,
 			);
 			path = Settings;
@@ -208,6 +213,7 @@
 			isa = PBXGroup;
 			children = (
 				B404B57BCA021AB3C4DE2AB0 /* LoginView.swift */,
+				313BAF18E8D34163E781C1A9 /* SignUpView.swift */,
 			);
 			path = Auth;
 			sourceTree = "<group>";
@@ -346,6 +352,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				6EC5E3988427D9353C916845 /* AccountRequestsView.swift in Sources */,
 				AF926F3C903752A4F869BE7D /* CasaManagerApp.swift in Sources */,
 				AFD936C98F1EE1A129BE9B1E /* Components.swift in Sources */,
 				EF63E55965F03BA4F16C6573 /* DataViews.swift in Sources */,
@@ -357,6 +364,7 @@
 				A4A56B9A212731E86207D310 /* RootView.swift in Sources */,
 				BD0C776101830D45A5A9CDCA /* Security.swift in Sources */,
 				AAB8518CF61DA4DFB2D948FA /* SettingsViews.swift in Sources */,
+				FEFC1C8D5DA399D3CC84A194 /* SignUpView.swift in Sources */,
 				28FA7095C7F59AB5B38292F6 /* StaffViews.swift in Sources */,
 				A89F5FC9D82F6E7BE0D54826 /* Theme.swift in Sources */,
 			);

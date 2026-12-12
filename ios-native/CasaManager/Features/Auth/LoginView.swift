@@ -8,6 +8,8 @@ struct LoginView: View {
     @State private var showPassword = false
     @State private var busy = false
     @State private var error: String?
+    @State private var showSignUp = false
+    @State private var notice: String?
     @FocusState private var focus: Field?
 
     enum Field { case email, password }
@@ -32,6 +34,17 @@ struct LoginView: View {
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.background.ignoresSafeArea())
         .errorAlert($error)
+        .sheet(isPresented: $showSignUp) {
+            SignUpView { message, signedUpEmail in
+                notice = message
+                email = signedUpEmail
+            }
+        }
+        .alert("Mở tài khoản", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(notice ?? "")
+        }
     }
 
     private var header: some View {
@@ -92,7 +105,16 @@ struct LoginView: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .disabled(busy || email.isEmpty || password.isEmpty)
-            Text("Tài khoản do quản trị viên chi nhánh cấp. Không có đăng ký công khai.")
+            Button {
+                showSignUp = true
+            } label: {
+                Label("Mở tài khoản mới", systemImage: "person.badge.plus")
+                    .frame(maxWidth: .infinity, minHeight: 30)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .disabled(busy)
+            Text("Tài khoản mới cần quản trị viên chi nhánh duyệt và cấp quyền trước khi xem được số liệu.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -138,7 +160,7 @@ struct LoginView: View {
     }
 }
 
-private extension View {
+extension View {
     /// Ô nhập có nền khác thẻ và viền rõ, để không "tàng hình" trên nền trắng.
     func inputField(icon: String, focused: Bool) -> some View {
         HStack(spacing: Theme.Space.s) {

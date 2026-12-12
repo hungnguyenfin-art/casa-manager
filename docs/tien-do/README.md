@@ -6,3 +6,4 @@
 | 02 | [App iOS native SwiftUI + Supabase](02-ios-native.md) | Mục 2–3 | Xong code; core + RLS đã test; chờ build Xcode |
 | 03 | [Nhập theo ngày, báo cáo tháng dùng bản mới nhất](03-nhap-theo-ngay.md) | Yêu cầu 11/12 | Xong web + iOS + Supabase |
 | 04 | [Sửa lỗi theo bản đánh giá](04-sua-loi-danh-gia.md) | Đánh giá 11/12 | P0 + P1 xong web + iOS + Supabase; chờ chạy xcodebuild |
+| 05 | [Sửa crash tải file Excel + Mở tài khoản mới](05-mo-tai-khoan-va-crash.md) | Yêu cầu 12/12 | Xong iOS + web + Supabase; chờ CI build |

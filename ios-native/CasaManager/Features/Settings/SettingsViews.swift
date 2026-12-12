@@ -48,6 +48,11 @@ struct SettingsView: View {
                     NavigationLink { AuditView() } label: {
                         LabeledContent("Nhật ký thao tác", value: "\(store.audit.count)")
                     }
+                    if store.role == .admin && !store.isDemoMode {
+                        NavigationLink { AccountRequestsView() } label: {
+                            Label("Duyệt tài khoản mới", systemImage: "person.badge.shield.checkmark")
+                        }
+                    }
                 }
             }
 

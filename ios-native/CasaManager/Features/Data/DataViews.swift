@@ -259,7 +259,11 @@ struct ImportFlowView: View {
     private var mappingStep: some View {
         Section {
             LabeledContent("File", value: model.fileName)
-            if let d = model.dataDate {
+            if model.isAnalyzing {
+                LabeledContent("Ngày báo cáo") {
+                    HStack(spacing: 6) { ProgressView(); Text("Đang tìm…").foregroundStyle(.secondary) }
+                }
+            } else if let d = model.dataDate {
                 LabeledContent("Ngày báo cáo") {
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(PeriodID.dayLabel(d.id)).fontWeight(.semibold)
@@ -307,7 +311,7 @@ struct ImportFlowView: View {
             ForEach(ColumnMapper.fields, id: \.key) { f in
                 Picker(selection: Binding(get: { model.map[f.key] ?? -1 }, set: { model.map[f.key] = $0; model.result = nil })) {
                     Text("— Không có —").tag(-1)
-                    ForEach(model.header.indices, id: \.self) { Text(model.columnTitle($0)).tag($0) }
+                    ForEach(model.columnChoices, id: \.self) { Text(model.columnTitle($0)).tag($0) }
                 } label: {
                     Text(f.label + (f.required ? " *" : ""))
                         .foregroundStyle(f.required && (model.map[f.key] ?? -1) < 0 ? Theme.down : .primary)
@@ -321,8 +325,15 @@ struct ImportFlowView: View {
             if model.hasDuplicateColumns {
                 MessageBox(text: "Có hai trường đang ghép vào cùng một cột — hãy kiểm tra lại.", kind: .warn)
             }
-            Button("Kiểm tra dữ liệu") { model.validate(employees: store.employees) }
-                .disabled(!model.missing.isEmpty || model.dataDate == nil)
+            Button {
+                Task { await model.validate(employees: store.employees) }
+            } label: {
+                HStack {
+                    if model.isValidating { ProgressView() }
+                    Text(model.isValidating ? "Đang kiểm tra…" : "Kiểm tra dữ liệu")
+                }
+            }
+            .disabled(!model.missing.isEmpty || model.dataDate == nil || model.isAnalyzing || model.isValidating)
             Button("Chọn file khác", role: .destructive) { model.reset() }
         }
     }

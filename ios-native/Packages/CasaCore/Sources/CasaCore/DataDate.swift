@@ -213,6 +213,9 @@ public enum ReportDate {
             for (i, r) in sh.rows.enumerated() {
                 for (j, c) in r.enumerated() {
                     guard case .text(let s) = c else { continue }
+                    // Lọc nhanh trước khi bỏ dấu (bỏ dấu tốn thời gian với file hàng chục nghìn dòng):
+                    // "đến ngày" luôn có chữ y/Y và dài ít nhất 8 ký tự.
+                    guard s.utf8.count >= 8, s.utf8.contains(where: { $0 == 0x79 || $0 == 0x59 }) else { continue }
                     let n = fold(s)
                     guard let rg = n.range(of: "den ngay") else { continue }
                     var d = dateInText(String(n[rg.upperBound...]))
