@@ -26,7 +26,7 @@
 - Không thay đổi số liệu nguồn; hiển thị triệu đồng, 2 chữ số thập phân; Excel sheet “Cán bộ bán hàng”: top 10 KH số dư lớn nhất gộp 1 cột, tỷ đồng.
 - Không đưa dữ liệu khách hàng thật vào repo hay dữ liệu demo.
 - **Mở tài khoản mới** (iOS, màn đăng nhập): ai cũng tạo được tài khoản đăng nhập, nhưng **không có quyền gì** tới khi ADMIN duyệt (bảng `account_requests`, hàm `approve_account`/`reject_account`, migration 007). App không bao giờ tự gửi vai trò; STAFF phải gắn MISCODE có trong danh mục.
-- Đọc file Excel: mỗi dòng chỉ dài tới ô có dữ liệu cuối của dòng đó (web `sheetAOA`, iOS `XMLSheet`) – không dùng `sheet_to_json(defval)` hay ma trận đặc theo vùng trang tính (ô lạc ở cột XFD làm hết bộ nhớ).
+- Đọc file Excel: mỗi dòng chỉ dài tới ô có dữ liệu cuối của dòng đó (web `sheetAOA`, iOS `SheetStreamReader` – đọc trang tính theo từng đoạn trong lúc giải nén, không giữ cả XML trong bộ nhớ) – không dùng `sheet_to_json(defval)` hay ma trận đặc theo vùng trang tính (ô lạc ở cột XFD làm hết bộ nhớ).
 
 ## Mỗi lần cập nhật: kiểm tra rồi đẩy lên GitHub
 1. `node --check` phần script; Playwright các luồng bị ảnh hưởng (nhập file, báo cáo, xuất Excel), cả bản `www/` khi **chặn mạng**.

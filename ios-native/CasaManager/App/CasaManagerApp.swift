@@ -7,6 +7,7 @@ struct CasaManagerApp: App {
     @State private var appLock = AppLock()
 
     init() {
+        CrashTrail.installExceptionHandler()
         _session = State(initialValue: AppEnvironment.makeSession())
     }
 

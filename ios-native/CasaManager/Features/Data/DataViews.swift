@@ -193,6 +193,10 @@ struct ImportFlowView: View {
             }
             .errorAlert($error)
             .interactiveDismissDisabled(importing)
+            .onDisappear {
+                // Đóng màn nhập: chờ màn báo cáo vẽ xong rồi mới xoá dấu (crash lúc vẽ báo cáo vẫn được ghi lại).
+                Task { try? await Task.sleep(for: .seconds(3)); CrashTrail.clear() }
+            }
         }
     }
 
@@ -386,6 +390,7 @@ struct ImportFlowView: View {
             let data = try SharedFile.read(url)
             try await model.load(data: data, fileName: url.lastPathComponent)
         } catch {
+            CrashTrail.clear()   // lỗi đã báo cho người dùng – không phải app bị đóng
             self.error = error.localizedDescription
         }
     }
@@ -394,10 +399,13 @@ struct ImportFlowView: View {
         guard let r = model.result else { return }
         importing = true
         defer { importing = false }
+        CrashTrail.mark("gửi \(r.rows.count) dòng lên máy chủ – bản ngày \(PeriodID.dayLabel(model.periodID))")
         do {
             try await store.importPeriod(dataDate: model.periodID, unit: model.unit, fileName: model.fileName, result: r)
+            CrashTrail.mark("tính báo cáo sau khi nhập \(r.rows.count) dòng")
             dismiss()
         } catch {
+            CrashTrail.clear()
             self.error = error.localizedDescription
         }
     }

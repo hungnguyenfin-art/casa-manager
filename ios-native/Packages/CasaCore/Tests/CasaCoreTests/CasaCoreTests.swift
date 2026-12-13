@@ -1,4 +1,5 @@
 import XCTest
+import ZIPFoundation
 @testable import CasaCore
 
 /// Số liệu chuẩn sinh từ chính các hàm JavaScript của bản web (`Fixtures/golden.json`).
@@ -519,5 +520,71 @@ final class FileReadingTests: XCTestCase {
             let cell: CellValue = (g[0] as? String).map { .text($0) } ?? .number((g[0] as! NSNumber).doubleValue)
             XCTAssertEqual(DataDate.parse(cell, date1904: g[1] as! Bool), g[2] as? String)
         }
+    }
+}
+
+/// Bộ đọc trang tính theo đoạn phải cho kết quả GIỐNG HỆT bộ đọc XMLParser cũ.
+final class SheetStreamReaderTests: XCTestCase {
+    private func legacy(_ xml: String, _ shared: [String] = []) -> SheetRows {
+        XMLSheet.parse(Data(xml.utf8), shared: shared)
+    }
+    /// Đọc theo đoạn rất nhỏ (cắt ngang thẻ, thuộc tính, thực thể, ký tự UTF-8 nhiều byte).
+    private func streamed(_ xml: String, _ shared: [String] = [], chunk: Int) -> SheetRows {
+        let r = SheetStreamReader(shared: shared)
+        let d = Data(xml.utf8)
+        var i = 0
+        while i < d.count { r.feed(d.subdata(in: i..<min(i + chunk, d.count))); i += chunk }
+        return r.out
+    }
+
+    func testMatchesLegacyOnTrickyXML() {
+        let xml = """
+        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+        <!-- chú thích có <c r="Z9"><v>9</v></c> bên trong -->
+        <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:x="urn:x">
+        <sheetData>
+        <row r="1" spans="1:3"><c r="A1" t="s"><v>0</v></c><c r="C1" t="inlineStr"><is><t xml:space="preserve"> Đến ngày 30/11/2026 </t></is></c></row>
+        <row r="3"><c r="B3" s="2"><v>1.5E3</v></c><c t="str"><v>A &amp; B &lt;x&gt; &#272;&#xE0; &quot;q&quot; &apos;</v></c><c r="E3" t="b"><v>1</v></c><c r="F3"/><c r="G3" t="e"><v>#N/A</v></c></row>
+        <x:row r="4"><x:c r="A4" t="inlineStr"><x:is><x:r><x:t>Nguyễn </x:t></x:r><x:r><x:rPr/><x:t>Thị Chinh</x:t></x:r></x:is></x:c><x:c r="AA4"><x:v>  42  </x:v></x:c></x:row>
+        <row><c t="s"><v>1</v></c><c><f>SUM(A1:A2)</f><v>7</v></c><c t="s"><v>99</v></c></row>
+        <row r="9"><c r='B9' t='inlineStr'><is><t>dấu > trong chữ</t></is></c><c r="C9"><v>abc</v></c></row>
+        </sheetData></worksheet>
+        """
+        let shared = ["CASA", "Hàn Đức Vũ"]
+        let a = legacy(xml, shared)
+        XCTAssertFalse(a.isEmpty)
+        for chunk in [1, 2, 3, 7, 64, 100_000] {
+            XCTAssertEqual(streamed(xml, shared, chunk: chunk), a, "đoạn \(chunk) byte")
+        }
+        XCTAssertEqual(a[0][2], .text(" Đến ngày 30/11/2026 "))
+        XCTAssertEqual(a[2][2], .text("A & B <x> Đà \"q\" '"))
+        XCTAssertEqual(a[3][0], .text("Nguyễn Thị Chinh"))
+        XCTAssertEqual(a[3][26], .number(42))
+    }
+
+    func testMatchesLegacyOnFixtureFiles() throws {
+        for name in ["validate.xlsx", "date_col5.xlsx", "date1904.xlsx", "stray_far_cell.xlsx"] {
+            let data = try Golden.fixture(name)
+            let archive = try Archive(data: data, accessMode: .read)
+            let sharedData = archive["xl/sharedStrings.xml"].map { e -> Data in var d = Data(); _ = try? archive.extract(e) { d.append($0) }; return d }
+            let shared = sharedData.map(XLSXReader.parseSharedStrings) ?? []
+            for e in archive where e.path.hasPrefix("xl/worksheets/") && e.path.hasSuffix(".xml") {
+                var whole = Data(); _ = try archive.extract(e) { whole.append($0) }
+                let old = XMLSheet.parse(whole, shared: shared)
+                XCTAssertEqual(try XLSXReader.streamSheet(archive, e, shared: shared), old, "\(name) \(e.path)")
+            }
+        }
+    }
+}
+
+final class CSVEdgeTests: XCTestCase {
+    func testQuotesNewlinesAndLineEndings() throws {
+        let csv = "CIF;Tên;Số tiền\r\nC1;\"Nguyễn \"\"A\"\"; chi nhánh\nHN\";1.000\rC2;B;2\nC3;;\n"
+        let rows = try CSVReader.parse(Data(csv.utf8))
+        XCTAssertEqual(rows.count, 4)
+        XCTAssertEqual(rows[1][1], .text("Nguyễn \"A\"; chi nhánh\nHN"))
+        XCTAssertEqual(rows[1][2], .text("1.000"))
+        XCTAssertEqual(rows[2], [.text("C2"), .text("B"), .text("2")])
+        XCTAssertEqual(rows[3], [.text("C3"), .empty, .empty])
     }
 }

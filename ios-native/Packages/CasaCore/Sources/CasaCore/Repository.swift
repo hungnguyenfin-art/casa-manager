@@ -186,6 +186,9 @@ public final class SupabaseRepository: CasaRepository, @unchecked Sendable {
     }
 
     public func savePeriod(_ period: Period) async throws {
+        if let bad = period.rows.first(where: { !$0.end.isFinite || ($0.avg.map { !$0.isFinite } ?? false) }) {
+            throw CasaError.server("Số dư của KH \(bad.cif) không hợp lệ — không nhập.")
+        }
         let rows: [[String: Any]] = period.rows.map { r in
             var o: [String: Any] = ["mis": r.mis, "cif": r.cif, "cname": r.cname, "acct": r.acct,
                                     "type": r.type, "gl": r.gl, "end": r.end]

@@ -16,7 +16,7 @@ let package = Package(
         .target(name: "CasaCore", dependencies: ["ZIPFoundation"]),
         .testTarget(
             name: "CasaCoreTests",
-            dependencies: ["CasaCore"],
+            dependencies: ["CasaCore", .product(name: "ZIPFoundation", package: "ZIPFoundation")],
             resources: [.copy("Fixtures")]
         ),
     ],

@@ -251,6 +251,10 @@ public final class SupabaseClient: @unchecked Sendable {
         req.setValue(config.anonKey, forHTTPHeaderField: "apikey")
         req.setValue("Bearer \(session?.accessToken ?? config.anonKey)", forHTTPHeaderField: "Authorization")
         if let json {
+            // JSONSerialization gặp NaN/vô cực sẽ ném NSException → app bị đóng, không bắt được bằng try.
+            guard JSONSerialization.isValidJSONObject(json) else {
+                throw CasaError.server("Dữ liệu gửi lên máy chủ có giá trị không hợp lệ (số NaN). Không gửi để tránh lỗi.")
+            }
             req.httpBody = try JSONSerialization.data(withJSONObject: json)
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }

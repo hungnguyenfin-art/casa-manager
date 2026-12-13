@@ -103,6 +103,7 @@ final class ImportModel {
     func load(data: Data, fileName: String) async throws {
         isReading = true
         defer { isReading = false }
+        CrashTrail.mark("đọc file \(fileName) (\(String(format: "%.1f", Double(data.count) / 1_048_576)) MB)")
         // Đọc file, tìm dòng tiêu đề, ghép cột và tìm ngày báo cáo đều ở luồng nền.
         let (wb, hi, guessed, dates) = try await Task.detached(priority: .userInitiated) {
             let wb = try SpreadsheetReader.read(data: data, fileName: fileName)
@@ -123,6 +124,7 @@ final class ImportModel {
         column5Date = dates.1
         isAnalyzing = false
         step = .mapping
+        CrashTrail.mark("ghép cột – file \(fileName), \(wb.sheets.map(\.rows.count).reduce(0, +)) dòng, \(wb.sheets.count) trang")
     }
 
     func selectSheet(_ i: Int) {
@@ -143,12 +145,14 @@ final class ImportModel {
     func validate(employees: [Employee]) async {
         isValidating = true
         defer { isValidating = false }
+        CrashTrail.mark("kiểm tra \(max(rows.count - headerIndex - 1, 0)) dòng – file \(fileName)")
         let rows = rows, hi = headerIndex, map = map
         result = await Task.detached(priority: .userInitiated) {
             Validator.validate(rows: rows, headerIndex: hi, map: map, employees: employees)
         }.value
         statusFilter = nil
         step = .preview
+        if let r = result { CrashTrail.mark("xem trước – \(r.rows.count) dòng hợp lệ, file \(fileName)") }
     }
 
     var filteredStatus: [RowReport] {

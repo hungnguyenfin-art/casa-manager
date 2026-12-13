@@ -5,6 +5,8 @@ struct RootView: View {
     @Environment(SessionController.self) private var session
     @Environment(AppLock.self) private var lock
     @Environment(\.scenePhase) private var phase
+    /// Thông báo app bị đóng đột ngột ở lần chạy trước (đang nhập dữ liệu).
+    @State private var lastCrash: String? = CrashTrail.takeUnfinished().map(CrashTrail.message)
 
     var body: some View {
         ZStack {
@@ -31,6 +33,12 @@ struct RootView: View {
         }
         .onChange(of: phase) { _, newPhase in
             lock.handle(phase: newPhase, hasSession: session.store != nil)
+        }
+        .alert("App đã bị đóng đột ngột", isPresented: Binding(get: { lastCrash != nil && !(lock.isLocked || lock.isCovered) },
+                                                              set: { if !$0 { lastCrash = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(lastCrash ?? "")
         }
     }
 }

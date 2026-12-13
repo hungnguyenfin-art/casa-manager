@@ -60,34 +60,37 @@ public enum CSVReader {
         }
         let delim = counts.max { $0.1 < $1.1 }.flatMap { $0.1 > 0 ? $0.0 : nil } ?? ","
 
+        // Duyệt theo Unicode scalar (không tạo mảng Character cho cả file – file CSV lớn từng tốn gấp ~16 lần dung lượng).
         var rows: SheetRows = []
         var row: [CellValue] = []
-        var field = ""
+        var field = String.UnicodeScalarView()
         var inQuotes = false
-        var chars = Array(text)
-        chars.append("\n")
-        var i = 0
-        func endField() { row.append(field.isEmpty ? .empty : .text(field)); field = "" }
+        let quote: Unicode.Scalar = "\"", cr: Unicode.Scalar = "\r", lf: Unicode.Scalar = "\n"
+        let d = delim.unicodeScalars.first!
+        var it = text.unicodeScalars.makeIterator()
+        var pending: Unicode.Scalar? = nil
+        func endField() { row.append(field.isEmpty ? .empty : .text(String(field))); field = String.UnicodeScalarView() }
         func endRow() { endField(); rows.append(row); row = [] }
-        while i < chars.count {
-            let c = chars[i]
+        while let c = pending ?? it.next() {
+            pending = nil
             if inQuotes {
-                if c == "\"" {
-                    if i + 1 < chars.count, chars[i + 1] == "\"" { field.append("\""); i += 1 }
+                if c == quote {
+                    if let n = it.next() { if n == quote { field.append(quote) } else { inQuotes = false; pending = n } }
                     else { inQuotes = false }
                 } else { field.append(c) }
-            } else if c == "\"" && field.isEmpty {
+            } else if c == quote && field.isEmpty {
                 inQuotes = true
-            } else if c == delim {
+            } else if c == d {
                 endField()
-            } else if c == "\r\n" || c == "\n" || c == "\r" {
+            } else if c == cr || c == lf {
                 endRow()
+                if c == cr, let n = it.next(), n != lf { pending = n }
             } else {
                 field.append(c)
             }
-            i += 1
         }
-        // Bỏ dòng trống cuối file do ký tự xuống dòng thêm vào.
+        if !field.isEmpty || !row.isEmpty { endRow() }
+        // Bỏ dòng trống cuối file.
         while let last = rows.last, last.allSatisfy({ $0 == .empty }) { rows.removeLast() }
         return pad(rows)
     }
@@ -107,7 +110,7 @@ public enum XLSXReader {
         func entry(_ path: String) throws -> Data? {
             let clean = path.hasPrefix("/") ? String(path.dropFirst()) : path
             guard let e = archive[clean] else { return nil }
-            var out = Data()
+            var out = Data(capacity: Int(min(e.uncompressedSize, 64 << 20)))
             _ = try archive.extract(e, skipCRC32: true) { out.append($0) }
             return out
         }
@@ -122,11 +125,26 @@ public enum XLSXReader {
         var sheets: [Sheet] = []
         for (index, info) in sheetsInfo.enumerated() {
             let target = resolvePart(rels[info.rid] ?? "worksheets/sheet\(index + 1).xml")
-            guard let sd = try entry(target) else { continue }
-            sheets.append(Sheet(name: info.name, rows: XMLSheet.parse(sd, shared: shared)))
+            guard let e = archive[target] else { continue }
+            // Trang tính được giải nén và đọc CÙNG LÚC từng đoạn (không giữ cả trang XML – có thể hàng trăm MB –
+            // trong bộ nhớ). File 150.000 dòng từng cần 1,3 GB RAM → xem docs/tien-do/06.
+            sheets.append(Sheet(name: info.name, rows: try streamSheet(archive, e, shared: shared)))
         }
         if sheets.isEmpty { throw CasaError.emptyWorkbook }
         return Workbook(sheets: sheets, date1904: wbInfo.date1904)
+    }
+
+    static func parseSharedStrings(_ d: Data) -> [String] { XMLSharedStrings.parse(d) }
+
+    /// Giải nén một trang tính và đọc dần từng đoạn (không giữ cả trang XML trong bộ nhớ).
+    static func streamSheet(_ archive: Archive, _ e: Entry, shared: [String]) throws -> SheetRows {
+        let reader = SheetStreamReader(shared: shared)
+        do {
+            _ = try archive.extract(e, bufferSize: 1 << 16, skipCRC32: true) { reader.feed($0) }
+        } catch {
+            throw CasaError.unreadableFile("không giải nén được trang tính (\(error.localizedDescription))")
+        }
+        return reader.out
     }
 
     /// Đường dẫn phần tử trong gói xlsx từ Target của workbook.xml.rels:
@@ -211,7 +229,9 @@ private final class XMLSharedStrings: NSObject, XMLParserDelegate {
     }
 }
 
-private final class XMLSheet: NSObject, XMLParserDelegate {
+/// Bộ đọc trang tính cũ bằng XMLParser (cần cả trang XML trong bộ nhớ). Chỉ còn dùng trong test để đối chiếu
+/// với `SheetStreamReader`.
+final class XMLSheet: NSObject, XMLParserDelegate {
     /// Giới hạn của Excel – ô vượt giới hạn (file hỏng) bị bỏ qua.
     static let maxRows = 1_048_576, maxCols = 16_384
     let shared: [String]
@@ -231,6 +251,8 @@ private final class XMLSheet: NSObject, XMLParserDelegate {
         let h = XMLSheet(shared: shared); let p = XMLParser(data: d); p.delegate = h; _ = p.parse()
         return h.out
     }
+
+
 
     func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?,
                 attributes a: [String: String] = [:]) {
