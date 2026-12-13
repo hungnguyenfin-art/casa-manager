@@ -44,3 +44,8 @@ liệt kê tới 16.384 cột → treo.
   cho tính năng này. Nếu bật "Confirm email", link xác nhận dẫn về Site URL (đặt Site URL là trang site/ khi đã có link công khai).
 - Chưa có tài khoản nào trên Supabase: người đầu tiên đăng ký trong app → báo email để cấp ADMIN (bằng SQL), sau đó ADMIN tự duyệt
   những người khác trong app.
+
+## Cập nhật 13/12/2026
+- Đã tạo tài khoản đầu tiên (chủ dự án, tạo trên Supabase Dashboard) và cấp **ADMIN** bằng SQL (`user_roles` + `account_requests` = APPROVED).
+  Từ nay ADMIN duyệt các tài khoản khác trong app: Cài đặt → Quản trị → Duyệt tài khoản mới.
+- Supabase chưa có số liệu CASA: lần đầu đăng nhập cần nhập file ở màn Dữ liệu (app nối Supabase thật không nạp DEMO).
