@@ -5,6 +5,18 @@ public enum TextNorm {
     /// Bỏ dấu tiếng Việt, đ→d, chữ thường, chỉ giữ a-z và 0-9.
     /// "TK KH có liên quan" → "tkkhcolienquan".
     public static func norm(_ s: String) -> String {
+        if let ascii = s.utf8.withContiguousStorageIfAvailable({ buf -> String? in
+            for b in buf where b >= 0x80 { return nil }
+            var out: [UInt8] = []
+            out.reserveCapacity(buf.count)
+            for b in buf {
+                if (0x61...0x7A).contains(b) || (0x30...0x39).contains(b) { out.append(b) }
+                else if (0x41...0x5A).contains(b) { out.append(b &+ 32) }
+            }
+            return String(decoding: out, as: UTF8.self)
+        }), let res = ascii {
+            return res
+        }
         var out = String.UnicodeScalarView()
         for scalar in s.decomposedStringWithCanonicalMapping.unicodeScalars {
             if (0x300...0x36F).contains(scalar.value) { continue }         // dấu thanh, dấu mũ
@@ -22,12 +34,43 @@ public enum TextNorm {
 
     /// Mã GL: bỏ mọi khoảng trắng, viết hoa.
     public static func glNorm(_ s: String) -> String {
-        String(s.unicodeScalars.filter { !CharacterSet.whitespacesAndNewlines.contains($0) }).uppercased()
+        if let ascii = s.utf8.withContiguousStorageIfAvailable({ buf -> String? in
+            var clean = true
+            for b in buf {
+                if b >= 0x80 { return nil }
+                if b == 0x20 || (b >= 0x09 && b <= 0x0D) || (b >= 0x61 && b <= 0x7A) { clean = false }
+            }
+            if clean { return s }
+            var out: [UInt8] = []
+            out.reserveCapacity(buf.count)
+            for b in buf {
+                if b == 0x20 || (b >= 0x09 && b <= 0x0D) { continue }
+                out.append((b >= 0x61 && b <= 0x7A) ? (b &- 32) : b)
+            }
+            return String(decoding: out, as: UTF8.self)
+        }), let res = ascii {
+            return res
+        }
+        return String(s.unicodeScalars.filter { !CharacterSet.whitespacesAndNewlines.contains($0) }).uppercased()
     }
 
     /// `String.trim()` như JavaScript.
     public static func trim(_ s: String) -> String {
-        s.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.isEmpty { return "" }
+        if let ascii = s.utf8.withContiguousStorageIfAvailable({ buf -> String? in
+            for b in buf where b >= 0x80 { return nil }
+            let n = buf.count
+            var lo = 0
+            while lo < n && (buf[lo] == 0x20 || (buf[lo] >= 0x09 && buf[lo] <= 0x0D)) { lo += 1 }
+            var hi = n
+            while hi > lo && (buf[hi - 1] == 0x20 || (buf[hi - 1] >= 0x09 && buf[hi - 1] <= 0x0D)) { hi -= 1 }
+            if lo == 0 && hi == n { return s }
+            if lo >= hi { return "" }
+            return String(decoding: buf[lo..<hi], as: UTF8.self)
+        }), let res = ascii {
+            return res
+        }
+        return s.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Chuyển số sang chuỗi giống `String(number)` của JavaScript (421100000 → "421100000", 1.5 → "1.5").

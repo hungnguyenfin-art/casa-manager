@@ -178,7 +178,7 @@ struct ImportFlowView: View {
             .navigationTitle("Nhập dữ liệu CASA")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Đóng") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Đóng") { dismiss() }.disabled(importing) }
             }
             .fileImporter(isPresented: $showPicker, allowedContentTypes: Self.fileTypes) { result in
                 Task { await pick(result) }
@@ -192,7 +192,7 @@ struct ImportFlowView: View {
                 Text(confirmMessage)
             }
             .errorAlert($error)
-            .interactiveDismissDisabled(importing)
+            .interactiveDismissDisabled(importing || model.isReading || model.isValidating)
             .onDisappear {
                 // Đóng màn nhập: chờ màn báo cáo vẽ xong rồi mới xoá dấu (crash lúc vẽ báo cáo vẫn được ghi lại).
                 Task { try? await Task.sleep(for: .seconds(3)); CrashTrail.clear() }
@@ -248,12 +248,18 @@ struct ImportFlowView: View {
             Button {
                 showPicker = true
             } label: {
-                HStack {
+                HStack(spacing: 10) {
                     if model.isReading { ProgressView() }
-                    Label(model.isReading ? "Đang đọc file…" : "Chọn file Excel (.xlsx) hoặc CSV", systemImage: "doc.text.magnifyingglass")
+                    Label(model.isReading ? (model.readingDetail.isEmpty ? "Đang đọc file…" : model.readingDetail) : "Chọn file Excel (.xlsx) hoặc CSV",
+                          systemImage: "doc.text.magnifyingglass")
                 }
             }
             .disabled(model.isReading)
+            if model.isReading {
+                Text("Đang tách dữ liệu và nhận diện ngày báo cáo, vui lòng giữ màn hình mở…")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         } footer: {
             Text("Cột bắt buộc: AC1_SEGMT (MISCODE), CIF, GL, Số tiền nguyên tệ; ngày báo cáo lấy từ câu “Đến ngày …” trong file (không có thì dùng cột 5). File .xls cũ hãy lưu lại thành .xlsx.")
         }
@@ -363,6 +369,7 @@ struct ImportFlowView: View {
                     Text("Tất cả").tag(RowStatus?.none)
                     ForEach(RowStatus.allCases, id: \.self) { Text($0.title).tag(RowStatus?.some($0)) }
                 }
+                .disabled(importing)
                 ForEach(model.filteredStatus) { s in
                     PreviewRow(row: s, staffName: s.mis.isEmpty ? s.staff : store.name(s.mis))
                 }
@@ -373,13 +380,22 @@ struct ImportFlowView: View {
                 Button {
                     confirmImport = true
                 } label: {
-                    HStack {
+                    HStack(spacing: 10) {
                         if importing { ProgressView() }
-                        Text("Nhập \(r.rows.count) dòng — bản ngày \(PeriodID.dayLabel(model.periodID))").fontWeight(.semibold)
+                        Text(importing
+                             ? "Đang gửi \(Fmt.int(r.rows.count)) dòng lên máy chủ…"
+                             : "Nhập \(r.rows.count) dòng — bản ngày \(PeriodID.dayLabel(model.periodID))")
+                            .fontWeight(.semibold)
                     }
                 }
                 .disabled(importing || r.rows.isEmpty || model.periodID.isEmpty)
+                if importing {
+                    Text("Đang lưu số liệu lên máy chủ, vui lòng giữ màn hình mở cho tới khi xong.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 Button("Quay lại ghép cột") { model.step = .mapping }
+                    .disabled(importing)
             }
         }
     }
@@ -387,8 +403,7 @@ struct ImportFlowView: View {
     private func pick(_ result: Result<URL, Error>) async {
         do {
             let url = try result.get()
-            let data = try SharedFile.read(url)
-            try await model.load(data: data, fileName: url.lastPathComponent)
+            try await model.load(url: url)
         } catch {
             CrashTrail.clear()   // lỗi đã báo cho người dùng – không phải app bị đóng
             self.error = error.localizedDescription

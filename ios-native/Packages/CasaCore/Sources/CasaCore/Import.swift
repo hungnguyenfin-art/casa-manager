@@ -17,7 +17,24 @@ public enum CellValue: Hashable, Sendable {
         }
     }
 
-    public var isBlank: Bool { TextNorm.trim(string).isEmpty }
+    public var isBlank: Bool {
+        switch self {
+        case .empty: return true
+        case .number: return false
+        case .text(let s):
+            if s.isEmpty { return true }
+            if let asciiBlank = s.utf8.withContiguousStorageIfAvailable({ buf -> Bool? in
+                for b in buf {
+                    if b >= 0x80 { return nil }
+                    if b != 0x20 && (b < 0x09 || b > 0x0D) { return false }
+                }
+                return true
+            }), let res = asciiBlank {
+                return res
+            }
+            return TextNorm.trim(s).isEmpty
+        }
+    }
 }
 
 public typealias SheetRows = [[CellValue]]
@@ -223,22 +240,41 @@ public enum Validator {
     public static func validate(rows sheet: SheetRows, headerIndex hi: Int, map: [FieldKey: Int],
                                 employees: [Employee]) -> ValidationResult {
         var empMap: [String: String] = [:]
-        for e in employees { empMap[e.mis] = e.name }
+        var empNorm: [String: String] = [:]
         var nameIdx: [String: String] = [:]
         for e in employees {
-            let k = TextNorm.norm(e.name)
-            nameIdx[k] = nameIdx[k] == nil ? e.mis : "__dup"
+            empMap[e.mis] = e.name
+            let nk = TextNorm.norm(e.name)
+            empNorm[e.mis] = nk
+            nameIdx[nk] = nameIdx[nk] == nil ? e.mis : "__dup"
         }
+        var staffNormCache: [String: String] = [:]
+        func staffNorm(_ s: String) -> String {
+            if let c = staffNormCache[s] { return c }
+            let n = TextNorm.norm(s)
+            if staffNormCache.count < 5_000 { staffNormCache[s] = n }
+            return n
+        }
+
+        let estimated = max(sheet.count - hi - 1, 0)
         var rows: [CasaRow] = []
+        rows.reserveCapacity(estimated)
         var status: [RowReport] = []
+        status.reserveCapacity(estimated)
         var seen = Set<String>()
         var owner: [String: String] = [:]
-        var nonKKH = 0, blank = 0
+        var okCount = 0, warnCount = 0, errCount = 0, dupCount = 0, nonKKH = 0, blank = 0
+        let misCol = map[.mis] ?? -1
+        let staffCol = map[.staff] ?? -1
+        let cifCol = map[.cif] ?? -1
+        let cnameCol = map[.cname] ?? -1
+        let glCol = map[.gl] ?? -1
         let acctCol = map[.acct] ?? -1
+        let endCol = map[.end] ?? -1
 
-        func cell(_ r: [CellValue], _ k: FieldKey) -> CellValue {
-            let i = map[k] ?? -1
-            return (i >= 0 && i < r.count) ? r[i] : .text("")
+        @inline(__always)
+        func cellAt(_ r: [CellValue], _ col: Int) -> CellValue {
+            (col >= 0 && col < r.count) ? r[col] : .empty
         }
 
         var i = hi + 1
@@ -247,12 +283,12 @@ public enum Validator {
             let r = sheet[i]
             let line = i + 1
             if !r.contains(where: { !$0.isBlank }) { blank += 1; continue }
-            let staff = TextNorm.trim(cell(r, .staff).string)
-            let cif = TextNorm.trim(cell(r, .cif).string)
-            let cname = TextNorm.trim(cell(r, .cname).string)
-            let acct = TextNorm.trim(cell(r, .acct).string)
-            let gl = TextNorm.glNorm(cell(r, .gl).string)
-            let end = NumberParser.parse(cell(r, .end))
+            let staff = TextNorm.trim(cellAt(r, staffCol).string)
+            let cif = TextNorm.trim(cellAt(r, cifCol).string)
+            let cname = TextNorm.trim(cellAt(r, cnameCol).string)
+            let acct = TextNorm.trim(cellAt(r, acctCol).string)
+            let gl = TextNorm.glNorm(cellAt(r, glCol).string)
+            let end = NumberParser.parse(cellAt(r, endCol))
             var st = RowReport(line: line, status: .ok, mis: "", rawMis: "", staff: staff, cif: cif,
                                cname: cname, gl: gl, end: end, notes: [])
 
@@ -263,14 +299,14 @@ public enum Validator {
                 status.append(st)
                 continue
             }
-            let rawMis = TextNorm.trim(cell(r, .mis).string).uppercased()
+            let rawMis = TextNorm.trim(cellAt(r, misCol).string).uppercased()
             st.rawMis = rawMis
             var mis = ""
             if !rawMis.isEmpty {
                 if empMap[rawMis] != nil { mis = rawMis }
                 else { st.status = .err; st.notes.append("MISCODE \(rawMis) không có trong danh mục") }
             } else {
-                let nk = nameIdx[TextNorm.norm(staff)]
+                let nk = nameIdx[staffNorm(staff)]
                 if staff.isEmpty { st.status = .err; st.notes.append("Thiếu MISCODE và tên cán bộ quản lý") }
                 else if nk == "__dup" { st.status = .err; st.notes.append("Thiếu MISCODE; tên \"\(staff)\" trùng nhiều cán bộ") }
                 else if let nk { mis = nk }
@@ -279,18 +315,19 @@ public enum Validator {
             st.mis = mis
             if cif.isEmpty { st.status = .err; st.notes.append("Thiếu mã khách hàng") }
             if !end.isFinite { st.status = .err; st.notes.append("CASA cuối kỳ không phải số") }
-            if st.status == .err { status.append(st); continue }
+            if st.status == .err { errCount += 1; status.append(st); continue }
 
             let useAcct = acctCol >= 0 && !acct.isEmpty
-            let key = useAcct ? cif + "|" + acct : [cif, mis, "", TextNorm.jsString(end)].joined(separator: "|")
+            let key = useAcct ? (cif + "|" + acct) : "\(cif)|\(mis)||\(TextNorm.jsString(end))"
             if seen.contains(key) {
                 st.status = .dup
                 st.notes.append(useAcct ? "Trùng CIF + số tài khoản — không cộng" : "Dòng trùng lặp — không cộng")
+                dupCount += 1
                 status.append(st)
                 continue
             }
             seen.insert(key)
-            if !rawMis.isEmpty, !staff.isEmpty, TextNorm.norm(staff) != TextNorm.norm(empMap[mis] ?? "") {
+            if !rawMis.isEmpty, !staff.isEmpty, staffNorm(staff) != (empNorm[mis] ?? "") {
                 st.status = .warn
                 st.notes.append("Tên \"\(staff)\" khác danh mục (\(empMap[mis] ?? "")) — ghép theo MISCODE")
             } else if rawMis.isEmpty {
@@ -303,15 +340,16 @@ public enum Validator {
             } else if owner[cif] == nil {
                 owner[cif] = mis
             }
+            if st.status == .warn { warnCount += 1 } else { okCount += 1 }
             rows.append(CasaRow(mis: mis, cif: cif, cname: cname, acct: acct, type: "", gl: gl, avg: nil, end: end))
             status.append(st)
         }
         var stats = ImportStats()
         stats.total = status.count
-        stats.ok = status.filter { $0.status == .ok }.count
-        stats.warn = status.filter { $0.status == .warn }.count
-        stats.err = status.filter { $0.status == .err }.count
-        stats.dup = status.filter { $0.status == .dup }.count
+        stats.ok = okCount
+        stats.warn = warnCount
+        stats.err = errCount
+        stats.dup = dupCount
         stats.skip = nonKKH
         stats.blank = blank
         return ValidationResult(rows: rows, status: status, stats: stats)

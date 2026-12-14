@@ -16,6 +16,7 @@ final class ImportModel {
     var headerIndex = 0
     var map: [FieldKey: Int] = [:]
     var isReading = false
+    var readingDetail = ""
     var result: ValidationResult?
     var statusFilter: RowStatus?
     var isValidating = false
@@ -99,10 +100,42 @@ final class ImportModel {
         return h.isEmpty ? "(cột \(i + 1))" : h
     }
 
+    /// Đọc file từ URL ở luồng nền (tránh đơ giao diện khi chọn file từ Tệp/iCloud và không nhân đôi bộ nhớ .xlsx).
+    func load(url: URL) async throws {
+        let name = url.lastPathComponent
+        isReading = true
+        readingDetail = "Đang đọc \(name)…"
+        defer {
+            isReading = false
+            readingDetail = ""
+        }
+        let (wb, hi, guessed, dates) = try await Task.detached(priority: .userInitiated) {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            let mb = String(format: "%.1f", Double(size) / 1_048_576)
+            await MainActor.run {
+                CrashTrail.mark("đọc file \(name) (\(mb) MB)")
+                self.readingDetail = size > 0 ? "Đang đọc \(name) (\(mb) MB)…" : "Đang đọc \(name)…"
+            }
+            let wb = try SpreadsheetReader.read(url: url)
+            guard !wb.sheets.isEmpty else { throw CasaError.emptyWorkbook }
+            let rows = wb.sheets[0].rows
+            let hi = ColumnMapper.findHeader(rows)
+            let guessed = ColumnMapper.guess(header: rows.indices.contains(hi) ? rows[hi] : [])
+            return (wb, hi, guessed, Self.analyze(wb, sheet: 0, header: hi))
+        }.value
+        applyLoaded(wb: wb, fileName: name, hi: hi, guessed: guessed, dates: dates)
+    }
+
     /// Đọc file ở luồng nền rồi tự nhận dòng tiêu đề và ghép cột.
     func load(data: Data, fileName: String) async throws {
         isReading = true
-        defer { isReading = false }
+        readingDetail = "Đang đọc \(fileName)…"
+        defer {
+            isReading = false
+            readingDetail = ""
+        }
         CrashTrail.mark("đọc file \(fileName) (\(String(format: "%.1f", Double(data.count) / 1_048_576)) MB)")
         // Đọc file, tìm dòng tiêu đề, ghép cột và tìm ngày báo cáo đều ở luồng nền.
         let (wb, hi, guessed, dates) = try await Task.detached(priority: .userInitiated) {
@@ -113,6 +146,11 @@ final class ImportModel {
             let guessed = ColumnMapper.guess(header: rows.indices.contains(hi) ? rows[hi] : [])
             return (wb, hi, guessed, Self.analyze(wb, sheet: 0, header: hi))
         }.value
+        applyLoaded(wb: wb, fileName: fileName, hi: hi, guessed: guessed, dates: dates)
+    }
+
+    private func applyLoaded(wb: Workbook, fileName: String, hi: Int, guessed: [FieldKey: Int],
+                             dates: (ReportDate.Found?, DataDate.Found?)) {
         analysisGeneration += 1
         self.workbook = wb
         self.fileName = fileName
@@ -157,8 +195,14 @@ final class ImportModel {
 
     var filteredStatus: [RowReport] {
         guard let r = result else { return [] }
-        let list = statusFilter.map { f in r.status.filter { $0.status == f } } ?? r.status
-        return Array(list.prefix(200))
+        guard let f = statusFilter else { return Array(r.status.prefix(200)) }
+        var out: [RowReport] = []
+        out.reserveCapacity(200)
+        for item in r.status where item.status == f {
+            out.append(item)
+            if out.count >= 200 { break }
+        }
+        return out
     }
 
     func reset() {

@@ -35,3 +35,20 @@ nên mức 1,3 GB đủ để bị đóng trên nhiều iPhone. Mức 289 MB an 
 ## Chưa làm / cần
 - Chưa chạy trên iPhone thật: cần build mới (TestFlight). Nếu vẫn bị đóng, màn "App đã bị đóng đột ngột" sẽ cho biết bước nào.
 - Nếu có: file `.ips` trong Cài đặt → Quyền riêng tư & Bảo mật → Phân tích & Cải tiến → Dữ liệu phân tích → `CasaManager-…`.
+
+## Cập nhật 14/12/2026 – Tăng tốc đọc file Excel & gửi lên Supabase
+- **Nguyên nhân chậm khi tải file Excel:**
+  1. `ImportFlowView.pick` đọc toàn bộ `Data(contentsOf: url)` đồng bộ trên luồng chính trước khi hiện vòng quay `isReading`.
+  2. `ReportDate.find` gọi `Foundation.decomposedStringWithCanonicalMapping` trên hàng trăm nghìn ô có chữ `"y"` (như `"Công ty..."`, `"Không kỳ hạn"`) → **3,81 s** cho 100.000 dòng × 25 cột ở bản Release trên Mac (tốn thời gian hơn cả đọc toàn bộ file Excel).
+  3. `DataDate.find` tạo mới `Calendar` + `TimeZone` trên mọi dòng cột 5 thay vì gộp ô giống nhau và dùng toán học lịch Gregorian.
+  4. `SheetStreamReader` và `XMLSharedStrings` cấp phát nhiều mảng thuộc tính, chuyển `String`/`.trimmingCharacters` Objective-C trên hàng triệu ô và dùng `XMLParser` cho `sharedStrings.xml`.
+  5. `Validator.validate` chuyển mọi ô số sang `String(format:)` khi kiểm tra `isBlank` và lặp lại chuẩn hoá tên cán bộ; `filteredStatus` lọc lại cả mảng khi vẽ giao diện.
+  6. `SupabaseRepository.savePeriod` tạo hàng trăm nghìn `NSDictionary` cho `JSONSerialization`, gửi cả trường rỗng (`"type": ""`, `"acct": ""`...), timeout mặc định 60 s; `loadAll()` tải tuần tự từng trang 1.000 dòng.
+- **Đã tối ưu:**
+  - Mở file trực tiếp theo URL ở luồng nền (`SpreadsheetReader.read(url:)` qua `Archive(url:)`), hiện ngay tiến trình đọc/gửi và khoá nút quay lại khi đang gửi lên Supabase.
+  - Stream `xl/sharedStrings.xml` (`SharedStringsStreamReader`) và quét byte theo khối trong `SheetStreamReader` không cấp phát mảng thuộc tính/chuyển chuỗi thừa cho ô số & `t="s"`.
+  - Lọc byte UTF-8 nhanh trong `ReportDate.find`, gộp ô cột 5 & tính ngày Excel bằng số nguyên trong `DataDate.find`/`serial`, sửa `CellValue.isBlank` + cache chuẩn hoá cán bộ trong `Validator`, giới hạn `filteredStatus` dừng ở 200 dòng.
+  - Ghi thẳng JSON UTF-8 gọn nhẹ trong `savePeriod` (timeout 120 s, dịch lỗi SQL `57014` timeout rõ ràng), tải song song theo nhóm 4 trang trong `loadAll()`.
+- **Đo lại (Release `-O`, 100.000 dòng × 25 cột, 9,03 MB `.xlsx`):**
+  - Đọc + tìm ngày + kiểm tra dữ liệu: **6,92 s → 1,70 s** (riêng `ReportDate.find`: 3,81 s → 0,027 s; `DataDate.find`: 0,38 s → 0,007 s). File 100.000 dòng × 8 cột với 80.000 `sharedStrings`: 1,04 s → **0,61 s**.
+- **Kiểm thử sau khi sửa:** `swift test` **69/69 đạt**; `xcodebuild test` (`iPhone 18 Pro`, iOS 27.2) **77/77 đạt**.

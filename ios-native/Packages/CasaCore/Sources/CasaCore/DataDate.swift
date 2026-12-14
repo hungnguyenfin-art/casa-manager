@@ -19,12 +19,23 @@ public enum DataDate {
 
     /// Ngày xuất hiện nhiều nhất ở cột 5 (bằng nhau thì lấy ngày sau). `nil` nếu cột không có ngày nào.
     public static func find(in rows: SheetRows, date1904: Bool = false) -> Found? {
+        // Cột 5 thường lặp lại cùng một ngày trên hàng chục nghìn dòng → gộp ô giống nhau trước khi parse.
+        var rawCount: [CellValue: Int] = [:]
+        var rawFirst: [CellValue: Int] = [:]
+        for (i, r) in rows.enumerated() where r.count > column {
+            let c = r[column]
+            if case .empty = c { continue }
+            rawCount[c, default: 0] += 1
+            if rawFirst[c] == nil { rawFirst[c] = i }
+        }
         var count: [String: Int] = [:]
         var first: [String: Int] = [:]
-        for (i, r) in rows.enumerated() where r.count > column {
-            guard let d = parse(r[column], date1904: date1904) else { continue }
-            count[d, default: 0] += 1
-            if first[d] == nil { first[d] = i }
+        for (cell, n) in rawCount {
+            guard let d = parse(cell, date1904: date1904) else { continue }
+            count[d, default: 0] += n
+            let rowIdx = rawFirst[cell]!
+            if let prev = first[d] { if rowIdx < prev { first[d] = rowIdx } }
+            else { first[d] = rowIdx }
         }
         guard !count.isEmpty else { return nil }
         let list = count.sorted { a, b in a.value != b.value ? a.value > b.value : a.key > b.key }
@@ -101,22 +112,32 @@ public enum DataDate {
         return nil
     }
 
-    /// Số ngày Excel (hệ 1900) → "YYYY-MM-DD".
+    /// Số ngày Excel (hệ 1900) → "YYYY-MM-DD". Thuật toán số nguyên (không tạo Calendar mỗi dòng).
     static func serial(_ v: Double) -> String? {
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = TimeZone(identifier: "UTC")!
-        let base = cal.date(from: DateComponents(year: 1899, month: 12, day: 30))!
-        guard let d = cal.date(byAdding: .day, value: Int(v.rounded(.down)), to: base) else { return nil }
-        let c = cal.dateComponents([.year, .month, .day], from: d)
-        return ymd(c.year!, c.month!, c.day!)
+        // 1899-12-30 là -25569 ngày tính từ 1970-01-01 (Howard Hinnant civil_from_days).
+        let z = Int(v.rounded(.down)) - 25569 + 719_468
+        let era = (z >= 0 ? z : z - 146_096) / 146_097
+        let doe = z - era * 146_097
+        let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365
+        let y0 = yoe + era * 400
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+        let mp = (5 * doy + 2) / 153
+        let d = doy - (153 * mp + 2) / 5 + 1
+        let m = mp + (mp < 10 ? 3 : -9)
+        let y = y0 + (m <= 2 ? 1 : 0)
+        return ymd(y, m, d)
     }
 
     public static func ymd(_ y: Int, _ m: Int, _ d: Int) -> String? {
         guard (2000...2100).contains(y), (1...12).contains(m), d >= 1 else { return nil }
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = TimeZone(identifier: "UTC")!
-        let dim = cal.range(of: .day, in: .month, for: cal.date(from: DateComponents(year: y, month: m, day: 1))!)!.count
-        guard d <= dim else { return nil }
+        let isLeap = (y % 4 == 0 && y % 100 != 0) || (y % 400 == 0)
+        let maxDay: Int
+        switch m {
+        case 2: maxDay = isLeap ? 29 : 28
+        case 4, 6, 9, 11: maxDay = 30
+        default: maxDay = 31
+        }
+        guard d <= maxDay else { return nil }
         return PeriodID.make(year: y, month: m, day: d)
     }
 }
@@ -213,9 +234,9 @@ public enum ReportDate {
             for (i, r) in sh.rows.enumerated() {
                 for (j, c) in r.enumerated() {
                     guard case .text(let s) = c else { continue }
-                    // Lọc nhanh trước khi bỏ dấu (bỏ dấu tốn thời gian với file hàng chục nghìn dòng):
-                    // "đến ngày" luôn có chữ y/Y và dài ít nhất 8 ký tự.
-                    guard s.utf8.count >= 8, s.utf8.contains(where: { $0 == 0x79 || $0 == 0x59 }) else { continue }
+                    // Lọc nhanh ở mức byte UTF-8 trước khi bỏ dấu (bỏ dấu Foundation rất chậm với hàng trăm nghìn dòng):
+                    // "ngày" (NFC/NFD, hoa/thường) luôn có "ng" + [a/à/á/ả/ã/ạ] rồi tới "y" trong vài byte kế tiếp.
+                    guard Self.mightContainNgay(s) else { continue }
                     let n = fold(s)
                     guard let rg = n.range(of: "den ngay") else { continue }
                     var d = dateInText(String(n[rg.upperBound...]))
@@ -242,5 +263,36 @@ public enum ReportDate {
         guard let h = group.first else { return nil }
         return Found(id: h.id, cell: h.cell, text: h.text,
                      others: Array(Set(group.map(\.id)).subtracting([h.id])).sorted())
+    }
+
+    private static func mightContainNgay(_ s: String) -> Bool {
+        guard s.utf8.count >= 8 else { return false }
+        if let matched = s.utf8.withContiguousStorageIfAvailable({ buf -> Bool in
+            let n = buf.count
+            var i = 0
+            while i + 3 < n {
+                let b0 = buf[i]
+                if b0 == 0x6E || b0 == 0x4E {
+                    let b1 = buf[i + 1]
+                    if b1 == 0x67 || b1 == 0x47 {
+                        let b2 = buf[i + 2]
+                        if b2 == 0x61 || b2 == 0x41 || b2 == 0xC3 || b2 == 0xE1 {
+                            let end = min(n, i + 10)
+                            var k = i + 3
+                            while k < end {
+                                let bk = buf[k]
+                                if bk == 0x79 || bk == 0x59 { return true }
+                                k += 1
+                            }
+                        }
+                    }
+                }
+                i += 1
+            }
+            return false
+        }) {
+            return matched
+        }
+        return s.utf8.contains(where: { $0 == 0x79 || $0 == 0x59 })
     }
 }

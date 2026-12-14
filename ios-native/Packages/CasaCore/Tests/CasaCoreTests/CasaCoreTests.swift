@@ -567,13 +567,67 @@ final class SheetStreamReaderTests: XCTestCase {
             let data = try Golden.fixture(name)
             let archive = try Archive(data: data, accessMode: .read)
             let sharedData = archive["xl/sharedStrings.xml"].map { e -> Data in var d = Data(); _ = try? archive.extract(e) { d.append($0) }; return d }
-            let shared = sharedData.map(XLSXReader.parseSharedStrings) ?? []
+            let shared = sharedData.map(XMLSharedStrings.parse) ?? []
+            XCTAssertEqual(sharedData.map(SharedStringsStreamReader.parse) ?? [], shared, "\(name) sharedStrings")
             for e in archive where e.path.hasPrefix("xl/worksheets/") && e.path.hasSuffix(".xml") {
                 var whole = Data(); _ = try archive.extract(e) { whole.append($0) }
                 let old = XMLSheet.parse(whole, shared: shared)
                 XCTAssertEqual(try XLSXReader.streamSheet(archive, e, shared: shared), old, "\(name) \(e.path)")
             }
         }
+    }
+
+    func testSharedStringsStreamMatchesXMLParserAcrossChunks() {
+        let xml = """
+        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+        <!-- <si><t>bỏ qua</t></si> -->
+        <sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:x="urn:x">
+          <si><t xml:space="preserve"> Đến ngày 11/12/2026 </t></si>
+          <x:si><x:r><x:t>Công ty </x:t></x:r><x:r><x:rPr/><x:t>A &amp; B &lt;C&gt; &#272;&#xE0;</x:t></x:r><x:rPh><x:t>ruby</x:t></x:rPh></x:si>
+          <si><t/></si>
+          <si/>
+          <si><t><![CDATA[giữ nguyên &amp; <tag>]]></t></si>
+        </sst>
+        """
+        let data = Data(xml.utf8)
+        let expected = XMLSharedStrings.parse(data)
+        for chunk in [1, 2, 3, 7, 64, 100_000] {
+            let r = SharedStringsStreamReader()
+            var i = 0
+            while i < data.count { r.feed(data.subdata(in: i..<min(i + chunk, data.count))); i += chunk }
+            XCTAssertEqual(r.items, expected, "sharedStrings đoạn \(chunk) byte")
+        }
+    }
+
+    func testSerialDateIntegerMathMatchesFoundationCalendar() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "UTC")!
+        let base = cal.date(from: DateComponents(year: 1899, month: 12, day: 30))!
+        for serial in stride(from: 20_000, through: 75_000, by: 1) {
+            let d = cal.date(byAdding: .day, value: serial, to: base)!
+            let c = cal.dateComponents([.year, .month, .day], from: d)
+            let expected: String? = (2000...2100).contains(c.year!) ? PeriodID.make(year: c.year!, month: c.month!, day: c.day!) : nil
+            XCTAssertEqual(DataDate.parse(.number(Double(serial)), date1904: false), expected, "serial \(serial)")
+        }
+    }
+
+    func testReportDateDetectsUppercaseAndNFDAndReadsFromURL() throws {
+        let sheets = [
+            Sheet(name: "S1", rows: [
+                [.text("CÔNG TY TNHH HÙYNH & KHÔNG KỲ HẠN"), .text("ĐẾN NGÀY 11/12/2026")],
+                [.text("Đe\u{0302}\u{0301}n nga\u{0300}y 12/12/2026")],
+            ]),
+        ]
+        let found = ReportDate.find(in: sheets)
+        XCTAssertEqual(found?.id, "2026-12-11")
+        XCTAssertEqual(found?.others, ["2026-12-12"])
+
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("casa_url_test_\(UUID().uuidString).xlsx")
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        try Golden.fixture("validate.xlsx").write(to: tmp)
+        let wb = try SpreadsheetReader.read(url: tmp)
+        XCTAssertEqual(wb.sheets.count, 2)
+        XCTAssertEqual(wb.sheets[0].rows.count, 13)
     }
 }
 

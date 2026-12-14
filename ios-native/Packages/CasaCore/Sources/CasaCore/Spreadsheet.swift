@@ -19,13 +19,26 @@ public struct Workbook: Sendable {
 // MARK: - Đọc file
 
 public enum SpreadsheetReader {
-    /// Đọc .xlsx hoặc .csv/.txt. File .xls (Excel 97-2003) không hỗ trợ trên iOS – báo lỗi rõ ràng.
+    /// Đọc .xlsx hoặc .csv/.txt từ bộ nhớ. File .xls (Excel 97-2003) không hỗ trợ trên iOS – báo lỗi rõ ràng.
     public static func read(data: Data, fileName: String) throws -> Workbook {
         let ext = (fileName as NSString).pathExtension.lowercased()
         switch ext {
         case "csv", "txt": return Workbook(sheets: [Sheet(name: "CSV", rows: try CSVReader.parse(data))])
         case "xlsx", "xlsm": return try XLSXReader.read(data)
         default: throw CasaError.unsupportedFile(ext.isEmpty ? "?" : ext)
+        }
+    }
+
+    /// Đọc từ URL trên đĩa (tránh chép cả file .xlsx hàng chục MB vào RAM khi không cần thiết).
+    public static func read(url: URL) throws -> Workbook {
+        let ext = url.pathExtension.lowercased()
+        switch ext {
+        case "csv", "txt":
+            return Workbook(sheets: [Sheet(name: "CSV", rows: try CSVReader.parse(try Data(contentsOf: url)))])
+        case "xlsx", "xlsm":
+            return try XLSXReader.read(url: url)
+        default:
+            throw CasaError.unsupportedFile(ext.isEmpty ? "?" : ext)
         }
     }
 }
@@ -106,7 +119,24 @@ public enum XLSXReader {
         let archive: Archive
         do { archive = try Archive(data: data, accessMode: .read) }
         catch { throw CasaError.unreadableFile("không phải file Excel .xlsx hợp lệ") }
+        return try read(archive)
+    }
 
+    public static func read(url: URL) throws -> Workbook {
+        let archive: Archive
+        if let direct = try? Archive(url: url, accessMode: .read, pathEncoding: nil) {
+            archive = direct
+        } else {
+            let data: Data
+            do { data = try Data(contentsOf: url) }
+            catch { throw CasaError.unreadableFile("không mở được file Excel (\(error.localizedDescription))") }
+            do { archive = try Archive(data: data, accessMode: .read) }
+            catch { throw CasaError.unreadableFile("không phải file Excel .xlsx hợp lệ") }
+        }
+        return try read(archive)
+    }
+
+    private static func read(_ archive: Archive) throws -> Workbook {
         func entry(_ path: String) throws -> Data? {
             let clean = path.hasPrefix("/") ? String(path.dropFirst()) : path
             guard let e = archive[clean] else { return nil }
@@ -120,7 +150,7 @@ public enum XLSXReader {
         let sheetsInfo = wbInfo.sheets
         var rels: [String: String] = [:]
         if let relData = try entry("xl/_rels/workbook.xml.rels") { rels = XMLRels.parse(relData) }
-        let shared = try entry("xl/sharedStrings.xml").map(XMLSharedStrings.parse) ?? []
+        let shared = try archive["xl/sharedStrings.xml"].map { try streamSharedStrings(archive, $0) } ?? []
 
         var sheets: [Sheet] = []
         for (index, info) in sheetsInfo.enumerated() {
@@ -134,7 +164,17 @@ public enum XLSXReader {
         return Workbook(sheets: sheets, date1904: wbInfo.date1904)
     }
 
-    static func parseSharedStrings(_ d: Data) -> [String] { XMLSharedStrings.parse(d) }
+    static func parseSharedStrings(_ d: Data) -> [String] { SharedStringsStreamReader.parse(d) }
+
+    static func streamSharedStrings(_ archive: Archive, _ e: Entry) throws -> [String] {
+        let reader = SharedStringsStreamReader()
+        do {
+            _ = try archive.extract(e, bufferSize: 1 << 16, skipCRC32: true) { reader.feed($0) }
+        } catch {
+            throw CasaError.unreadableFile("không giải nén được bảng chuỗi dùng chung (\(error.localizedDescription))")
+        }
+        return reader.items
+    }
 
     /// Giải nén một trang tính và đọc dần từng đoạn (không giữ cả trang XML trong bộ nhớ).
     static func streamSheet(_ archive: Archive, _ e: Entry, shared: [String]) throws -> SheetRows {
@@ -200,7 +240,7 @@ private final class XMLRels: NSObject, XMLParserDelegate {
     }
 }
 
-private final class XMLSharedStrings: NSObject, XMLParserDelegate {
+final class XMLSharedStrings: NSObject, XMLParserDelegate {
     var items: [String] = []
     var current = ""
     var inT = false, inPhonetic = false

@@ -553,4 +553,26 @@ final class SignUpTests: XCTestCase {
         XCTAssertEqual(body["p_role"] as? String, "STAFF")
         XCTAssertEqual(body["p_miscode"] as? String, "D01800420")
     }
+
+    func testImportPayloadJSONEscapingAndTimeoutError() async throws {
+        let t = MockTransport { _ in (200, [String: Any]()) }
+        let storage = MemorySessionStorage(AuthSession(accessToken: "AT", refreshToken: "RT", expiresAt: Date().addingTimeInterval(3600), userID: "u", email: "e"))
+        let repo = SupabaseRepository(client: SupabaseClient(config: config, transport: t, storage: storage))
+        let p = Period(id: "2026-12-11", unit: .dong, fileName: "f\"\\a\nb.xlsx", importedAt: "", isDemo: false, hasAvg: false, excluded: 0,
+                       rows: [CasaRow(mis: "D01800420", cif: "C1", cname: "Công ty \"A\" &\nB", acct: "", type: "", gl: "421100000", avg: nil, end: 123456.75)])
+        try await repo.savePeriod(p)
+        XCTAssertEqual(t.requests[0].timeoutInterval, 120)
+        let body = try JSONSerialization.jsonObject(with: t.requests[0].httpBody!) as! [String: Any]
+        let payload = body["p"] as! [String: Any]
+        XCTAssertEqual(payload["file"] as? String, "f\"\\a\nb.xlsx")
+        let rows = payload["rows"] as! [[String: Any]]
+        XCTAssertEqual(rows[0]["cname"] as? String, "Công ty \"A\" &\nB")
+        XCTAssertEqual(rows[0]["end"] as? Double, 123456.75)
+        XCTAssertTrue(rows[0]["avg"] is NSNull)
+        XCTAssertNil(rows[0]["acct"], "trường chữ rỗng được lược bỏ để giảm dung lượng gửi")
+
+        let errData = try JSONSerialization.data(withJSONObject: ["code": "57014", "message": "canceling statement due to statement timeout"])
+        let msg = SupabaseClient.error(from: errData, status: 500).localizedDescription
+        XCTAssertTrue(msg.contains("quá thời gian"), msg)
+    }
 }

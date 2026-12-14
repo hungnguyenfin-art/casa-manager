@@ -155,21 +155,42 @@ public final class SupabaseRepository: CasaRepository, @unchecked Sendable {
             URLQueryItem(name: "order", value: "id"),
         ])
         var byPeriod: [String: [CasaRow]] = [:]
-        var offset = 0
-        while true {
-            let page = try await client.select("casa_records", RecordRow.self, query: [
+        func fetchPage(at offset: Int) async throws -> [RecordRow] {
+            try await client.select("casa_records", RecordRow.self, query: [
                 URLQueryItem(name: "select", value: "period_id,miscode,cif,customer_name,account_no,product_type,gl_code,casa_avg,casa_end"),
                 URLQueryItem(name: "order", value: "id"),
                 URLQueryItem(name: "limit", value: String(Self.pageSize)),
                 URLQueryItem(name: "offset", value: String(offset)),
             ])
-            for r in page {
+        }
+        func appendRecords(_ rows: [RecordRow]) {
+            for r in rows {
                 byPeriod[r.period_id, default: []].append(CasaRow(
                     mis: r.miscode, cif: r.cif, cname: r.customer_name ?? "", acct: r.account_no ?? "",
                     type: r.product_type ?? "", gl: r.gl_code ?? "", avg: r.casa_avg, end: r.casa_end))
             }
-            if page.count < Self.pageSize { break }
-            offset += page.count
+        }
+        let first = try await fetchPage(at: 0)
+        appendRecords(first)
+        if first.count >= Self.pageSize {
+            var offset = first.count
+            let batch = 4
+            outer: while true {
+                let offsets = (0..<batch).map { offset + $0 * Self.pageSize }
+                let pages = try await withThrowingTaskGroup(of: (Int, [RecordRow]).self) { group in
+                    for (idx, off) in offsets.enumerated() {
+                        group.addTask { (idx, try await fetchPage(at: off)) }
+                    }
+                    var ordered: [[RecordRow]] = Array(repeating: [], count: batch)
+                    for try await (idx, rows) in group { ordered[idx] = rows }
+                    return ordered
+                }
+                for page in pages {
+                    appendRecords(page)
+                    if page.count < Self.pageSize { break outer }
+                }
+                offset += batch * Self.pageSize
+            }
         }
         let periods = pRows.map { p in
             Period(id: p.id, unit: SourceUnit(rawValue: p.source_unit) ?? .dong, fileName: p.source_file ?? "",
@@ -189,16 +210,81 @@ public final class SupabaseRepository: CasaRepository, @unchecked Sendable {
         if let bad = period.rows.first(where: { !$0.end.isFinite || ($0.avg.map { !$0.isFinite } ?? false) }) {
             throw CasaError.server("Số dư của KH \(bad.cif) không hợp lệ — không nhập.")
         }
-        let rows: [[String: Any]] = period.rows.map { r in
-            var o: [String: Any] = ["mis": r.mis, "cif": r.cif, "cname": r.cname, "acct": r.acct,
-                                    "type": r.type, "gl": r.gl, "end": r.end]
-            o["avg"] = r.avg ?? NSNull()
-            return o
+        let payload = Self.encodeImportPayload(period)
+        try await client.restRaw("POST", "rpc/import_period", jsonBody: payload, timeout: 120)
+    }
+
+    /// Tự ghi JSON UTF-8 gọn nhẹ: không tạo hàng trăm nghìn NSDictionary cho JSONSerialization,
+    /// bỏ các trường chữ rỗng (SQL đã xử lý `nullif(..., '')`) để giảm dung lượng tải lên ~25%.
+    static func encodeImportPayload(_ period: Period) -> Data {
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(min(256 + period.rows.count * 96, 32 << 20))
+
+        func appendString(_ s: String) {
+            bytes.append(0x22) // '"'
+            for b in s.utf8 {
+                switch b {
+                case 0x22: bytes.append(contentsOf: [0x5C, 0x22]) // \"
+                case 0x5C: bytes.append(contentsOf: [0x5C, 0x5C]) // \\
+                case 0x08: bytes.append(contentsOf: [0x5C, 0x62]) // \b
+                case 0x0C: bytes.append(contentsOf: [0x5C, 0x66]) // \f
+                case 0x0A: bytes.append(contentsOf: [0x5C, 0x6E]) // \n
+                case 0x0D: bytes.append(contentsOf: [0x5C, 0x72]) // \r
+                case 0x09: bytes.append(contentsOf: [0x5C, 0x74]) // \t
+                case 0x00..<0x20:
+                    let hex: [UInt8] = [0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66]
+                    bytes.append(contentsOf: [0x5C, 0x75, 0x30, 0x30, hex[Int(b >> 4)], hex[Int(b & 0x0F)]])
+                default:
+                    bytes.append(b)
+                }
+            }
+            bytes.append(0x22)
         }
-        try await client.rpc("import_period", params: ["p": [
-            "id": period.id, "unit": period.unit.rawValue, "file": period.fileName,
-            "is_demo": period.isDemo, "has_avg": period.hasAvg, "excluded": period.excluded, "rows": rows,
-        ] as [String: Any]])
+        func appendNumber(_ d: Double) {
+            if d == 0 {
+                bytes.append(0x30)
+            } else if d == d.rounded(), abs(d) < 1e15 {
+                bytes.append(contentsOf: String(Int64(d)).utf8)
+            } else {
+                bytes.append(contentsOf: "\(d)".utf8)
+            }
+        }
+        func appendASCII(_ s: StaticString) {
+            s.withUTF8Buffer { bytes.append(contentsOf: $0) }
+        }
+
+        appendASCII("{\"p\":{\"id\":")
+        appendString(period.id)
+        appendASCII(",\"unit\":")
+        appendString(period.unit.rawValue)
+        appendASCII(",\"file\":")
+        appendString(period.fileName)
+        appendASCII(",\"is_demo\":")
+        appendASCII(period.isDemo ? "true" : "false")
+        appendASCII(",\"has_avg\":")
+        appendASCII(period.hasAvg ? "true" : "false")
+        appendASCII(",\"excluded\":")
+        bytes.append(contentsOf: String(period.excluded).utf8)
+        appendASCII(",\"rows\":[")
+
+        for (idx, r) in period.rows.enumerated() {
+            if idx > 0 { bytes.append(0x2C) }
+            appendASCII("{\"mis\":")
+            appendString(r.mis)
+            appendASCII(",\"cif\":")
+            appendString(r.cif)
+            if !r.cname.isEmpty { appendASCII(",\"cname\":"); appendString(r.cname) }
+            if !r.acct.isEmpty { appendASCII(",\"acct\":"); appendString(r.acct) }
+            if !r.type.isEmpty { appendASCII(",\"type\":"); appendString(r.type) }
+            if !r.gl.isEmpty { appendASCII(",\"gl\":"); appendString(r.gl) }
+            appendASCII(",\"avg\":")
+            if let a = r.avg { appendNumber(a) } else { appendASCII("null") }
+            appendASCII(",\"end\":")
+            appendNumber(r.end)
+            bytes.append(0x7D)
+        }
+        appendASCII("]}}")
+        return Data(bytes)
     }
 
     public func deletePeriod(_ id: String) async throws {

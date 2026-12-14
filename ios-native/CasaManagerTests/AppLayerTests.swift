@@ -115,4 +115,33 @@ final class AppLayerTests: XCTestCase {
         lock.prepareForRestore()
         XCTAssertTrue(lock.isLocked)
     }
+
+    func testImportModelLoadsFromURLAndCapsPreview() async throws {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("casa_import_\(UUID().uuidString).xlsx")
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        var rows: [[XLSXCell]] = [
+            [.text("BÁO CÁO Đến ngày 30/11/2026")],
+            [.text("AC1_SEGMT"), .text("CIF"), .text("GL"), .text("Số tiền nguyên tệ")],
+        ]
+        for i in 1...250 {
+            rows.append([.text("D19961009"), .text("C\(i)"), .text("421100000"), .number(Double(i * 1_000_000), money: true)])
+        }
+        let data = try XLSXWriter.write([XLSXSheet(name: "CASA", rows: rows)])
+        try data.write(to: tmp)
+
+        let model = ImportModel()
+        try await model.load(url: tmp)
+        XCTAssertEqual(model.step, .mapping)
+        XCTAssertEqual(model.periodID, "2026-11-30")
+        XCTAssertTrue(model.missing.isEmpty)
+
+        await model.validate(employees: DefaultEmployees.all)
+        XCTAssertEqual(model.step, .preview)
+        XCTAssertEqual(model.result?.rows.count, 250)
+        XCTAssertEqual(model.filteredStatus.count, 200)
+        model.statusFilter = .ok
+        XCTAssertEqual(model.filteredStatus.count, 200)
+        model.statusFilter = .err
+        XCTAssertEqual(model.filteredStatus.count, 0)
+    }
 }

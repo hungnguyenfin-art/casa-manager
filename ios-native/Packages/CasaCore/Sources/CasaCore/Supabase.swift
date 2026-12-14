@@ -65,7 +65,12 @@ public struct URLSessionTransport: HTTPTransport {
         try await withCheckedThrowingContinuation { cont in
             URLSession.shared.dataTask(with: request) { data, response, error in
                 if let error {
-                    cont.resume(throwing: CasaError.server("Không kết nối được máy chủ: \(error.localizedDescription)"))
+                    let ns = error as NSError
+                    if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorTimedOut {
+                        cont.resume(throwing: CasaError.server("Máy chủ phản hồi quá lâu (hết thời gian chờ). Kiểm tra mạng rồi thử lại."))
+                    } else {
+                        cont.resume(throwing: CasaError.server("Không kết nối được máy chủ: \(error.localizedDescription)"))
+                    }
                 } else if let http = response as? HTTPURLResponse {
                     cont.resume(returning: (data ?? Data(), http))
                 } else {
@@ -242,20 +247,30 @@ public final class SupabaseClient: @unchecked Sendable {
     /// Gửi yêu cầu tới `/rest/v1/<path>` kèm token đăng nhập.
     @discardableResult
     public func rest(_ method: String, _ path: String, query: [URLQueryItem] = [], json: Any? = nil,
-                     prefer: String? = nil) async throws -> Data {
-        try await refreshIfNeeded()
-        var comps = URLComponents(url: config.url.appendingPathComponent("rest/v1/" + path), resolvingAgainstBaseURL: false)!
-        if !query.isEmpty { comps.queryItems = query }
-        var req = URLRequest(url: comps.url!)
-        req.httpMethod = method
-        req.setValue(config.anonKey, forHTTPHeaderField: "apikey")
-        req.setValue("Bearer \(session?.accessToken ?? config.anonKey)", forHTTPHeaderField: "Authorization")
+                     prefer: String? = nil, timeout: TimeInterval = 60) async throws -> Data {
+        var body: Data?
         if let json {
             // JSONSerialization gặp NaN/vô cực sẽ ném NSException → app bị đóng, không bắt được bằng try.
             guard JSONSerialization.isValidJSONObject(json) else {
                 throw CasaError.server("Dữ liệu gửi lên máy chủ có giá trị không hợp lệ (số NaN). Không gửi để tránh lỗi.")
             }
-            req.httpBody = try JSONSerialization.data(withJSONObject: json)
+            body = try JSONSerialization.data(withJSONObject: json)
+        }
+        return try await restRaw(method, path, query: query, jsonBody: body, prefer: prefer, timeout: timeout)
+    }
+
+    @discardableResult
+    public func restRaw(_ method: String, _ path: String, query: [URLQueryItem] = [], jsonBody: Data? = nil,
+                        prefer: String? = nil, timeout: TimeInterval = 60) async throws -> Data {
+        try await refreshIfNeeded()
+        var comps = URLComponents(url: config.url.appendingPathComponent("rest/v1/" + path), resolvingAgainstBaseURL: false)!
+        if !query.isEmpty { comps.queryItems = query }
+        var req = URLRequest(url: comps.url!, timeoutInterval: timeout)
+        req.httpMethod = method
+        req.setValue(config.anonKey, forHTTPHeaderField: "apikey")
+        req.setValue("Bearer \(session?.accessToken ?? config.anonKey)", forHTTPHeaderField: "Authorization")
+        if let jsonBody {
+            req.httpBody = jsonBody
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
         if let prefer { req.setValue(prefer, forHTTPHeaderField: "Prefer") }
@@ -287,6 +302,9 @@ public final class SupabaseClient: @unchecked Sendable {
         }
         if code == "42501" || status == 403 {
             return .server("Bạn không có quyền thực hiện thao tác này.")
+        }
+        if code == "57014" || msg.lowercased().contains("statement timeout") {
+            return .server("Máy chủ xử lý quá thời gian cho phép (file có quá nhiều dòng trong 1 lần gửi). Kiểm tra lại dữ liệu hoặc thử gửi lại.")
         }
         if code == "over_request_rate_limit" || status == 429 {
             return .server("Thao tác quá nhiều lần. Hãy thử lại sau ít phút.")
