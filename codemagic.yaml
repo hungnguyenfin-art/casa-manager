@@ -1,6 +1,6 @@
 # Build iOS trên máy Mac đám mây của Codemagic (không cần máy Mac riêng).
 #
-# Có 3 workflow (cùng Bundle ID vn.casamanager.app – chỉ phát hành MỘT trong hai bản app):
+# Có 3 workflow (cùng Bundle ID com.cuongtran.casamanager – chỉ phát hành MỘT trong hai bản app):
 #   • ios-native-test – build + chạy toàn bộ test của app SwiftUI trên iOS Simulator. KHÔNG cần khoá Apple.
 #   • ios-native      – app SwiftUI native (thư mục ios-native/, iOS 18+) → TestFlight   ← khuyên dùng
 #   • ios-appstore    – app web bọc Capacitor (thư mục www/) → TestFlight
@@ -47,7 +47,7 @@ workflows:
     environment:
       ios_signing:
         distribution_type: app_store
-        bundle_identifier: vn.casamanager.app   # trùng PRODUCT_BUNDLE_IDENTIFIER trong ios-native/project.yml
+        bundle_identifier: com.cuongtran.casamanager   # trùng PRODUCT_BUNDLE_IDENTIFIER trong ios-native/project.yml
       xcode: latest
     scripts:
       - name: Ghi cấu hình Supabase (chỉ khi có biến môi trường; không thì dùng giá trị trong repo)
@@ -85,7 +85,7 @@ workflows:
     environment:
       ios_signing:
         distribution_type: app_store
-        bundle_identifier: vn.casamanager.app   # phải trùng appId trong capacitor.config.json
+        bundle_identifier: com.cuongtran.casamanager   # phải trùng appId trong capacitor.config.json
       node: 20
       xcode: latest
       cocoapods: default

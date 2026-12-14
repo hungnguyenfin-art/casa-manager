@@ -200,6 +200,7 @@ public enum CasaError: LocalizedError, Equatable {
     case emptyWorkbook
     case noValidRows
     case notAllowed(String)
+    case authRejected(String)
     case server(String)
     case notConfigured
     case invalidMiscode
@@ -213,6 +214,7 @@ public enum CasaError: LocalizedError, Equatable {
         case .emptyWorkbook: return "File không có trang tính nào."
         case .noValidRows: return "Không có dòng hợp lệ nào (GL 421100000) để nhập."
         case .notAllowed(let what): return "Vai trò hiện tại không được phép \(what)."
+        case .authRejected(let msg): return msg
         case .server(let msg): return msg
         case .notConfigured: return "Ứng dụng chưa được cấu hình máy chủ Supabase."
         case .invalidMiscode: return "MISCODE phải dạng D + 8 chữ số."

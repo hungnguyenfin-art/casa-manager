@@ -13,11 +13,13 @@ public final class SessionController {
 
     public private(set) var state: State = .loading
     public private(set) var email: String?
+    public private(set) var restoreError: String?
     @ObservationIgnored public let config: SupabaseConfig?
     @ObservationIgnored let client: SupabaseClient?
     @ObservationIgnored let demoDirectory: URL
 
     public var isServerConfigured: Bool { config != nil }
+    public var hasSavedSession: Bool { client?.session != nil }
 
     public init(config: SupabaseConfig?, storage: SessionStorage, transport: HTTPTransport = URLSessionTransport(),
                 demoDirectory: URL) {
@@ -33,12 +35,27 @@ public final class SessionController {
 
     /// Mở app: khôi phục phiên đã đăng nhập (nếu còn).
     public func restore() async {
+        restoreError = nil
         guard let client, client.session != nil else { state = .signedOut; return }
         do { try await activateOnline(client) }
-        catch { await client.signOut(); state = .signedOut }
+        catch {
+            // Chỉ đăng xuất khi máy chủ từ chối phiên (401 / refresh bị từ chối) hoặc tài khoản bị thu hồi vai trò.
+            // Lỗi mất mạng / máy chủ tạm thời: giữ phiên trong Keychain để thử kết nối lại khi có mạng.
+            if client.session == nil || Self.isAuthRejected(error) {
+                await client.signOut()
+            }
+            restoreError = error.localizedDescription
+            state = .signedOut
+        }
+    }
+
+    private static func isAuthRejected(_ error: Error) -> Bool {
+        if case .authRejected = error as? CasaError { return true }
+        return false
     }
 
     public func signIn(email rawEmail: String, password: String) async throws {
+        restoreError = nil
         guard let client else { throw CasaError.notConfigured }
         let email = TextNorm.trim(rawEmail).lowercased()
         guard email.contains("@"), !password.isEmpty else { throw CasaError.server("Nhập email và mật khẩu.") }
@@ -106,6 +123,7 @@ public final class SessionController {
 
     /// Dùng thử với dữ liệu DEMO lưu trên máy, chọn vai trò trong Cài đặt.
     public func startDemo() async throws {
+        restoreError = nil
         let repo = try LocalRepository(directory: demoDirectory)
         let store = CasaStore(repository: repo, role: .admin, myMis: nil, isDemoMode: true)
         try await store.reload()
@@ -115,6 +133,7 @@ public final class SessionController {
     }
 
     public func signOut() async {
+        restoreError = nil
         if let s = store, s.isDemoMode {
             state = .signedOut
             return

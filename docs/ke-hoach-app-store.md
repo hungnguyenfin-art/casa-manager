@@ -40,7 +40,7 @@ App này chỉ dùng cho cán bộ một chi nhánh, không cho người dùng p
 
 Tên “TPBANK CASA MANAGER”, chữ TPBank và màu tím đặc trưng là thương hiệu của ngân hàng. Nộp dưới tài khoản Apple Developer cá nhân mà dùng thương hiệu này sẽ vướng **mục 5.2.1 (Sở hữu trí tuệ)**, trừ khi có văn bản cho phép của TPBank.
 
-- **Đã làm trong repo:** tên app hiển thị trên iPhone là **CASA Manager**, icon trung tính (biểu đồ cột, không logo ngân hàng), Bundle ID tạm `vn.casamanager.app`.
+- **Đã làm trong repo:** tên app hiển thị trên iPhone là **CASA Manager**, icon trung tính (biểu đồ cột, không logo ngân hàng), Bundle ID `com.cuongtran.casamanager`.
 - **Còn phải làm:** đổi chữ “TPBANK CASA MANAGER” trong giao diện app thành tên trung tính (hoặc giữ nếu có văn bản cho phép), quyết định Bundle ID cuối cùng (**không đổi được sau khi tạo app trong App Store Connect**).
 
 ### 1.3 Sự cho phép xử lý dữ liệu khách hàng
@@ -89,7 +89,7 @@ www/  --(npx cap sync ios, chạy trên Codemagic)-->  ios/App (không lưu tron
 
 Các bước một lần:
 
-1. **developer.apple.com → Identifiers:** tạo App ID `vn.casamanager.app` (hoặc Bundle ID đã chốt ở 1.2). Không cần bật Capability nào.
+1. **developer.apple.com → Identifiers:** tạo App ID `com.cuongtran.casamanager` (hoặc Bundle ID đã chốt ở 1.2). Không cần bật Capability nào.
 2. **App Store Connect → Apps → (+) New App:** chọn Bundle ID trên, tên app, ngôn ngữ chính Tiếng Việt, SKU tuỳ ý (vd `casa-manager-ios`).
 3. **App Store Connect → Users and Access → Integrations → App Store Connect API:** tạo khoá vai trò *App Manager*, tải file `.p8` (chỉ tải được một lần), ghi Issuer ID và Key ID.
 4. **Codemagic:** thêm khoá ở Team settings → Integrations → Developer Portal, đặt tên **CASA ASC Key**; kết nối repo GitHub này; bật *Automatic code signing* cho Bundle ID.

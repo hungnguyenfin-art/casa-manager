@@ -58,4 +58,61 @@ final class AppLayerTests: XCTestCase {
         try await session.startDemo()
         XCTAssertEqual(session.store?.periods.count, 2)
     }
+
+    func testAppLockDoesNotReloopAfterFaceIDCancel() async {
+        final class Counter: @unchecked Sendable { var calls = 0; var shouldSucceed = false }
+        let c = Counter()
+        let prev = UserDefaults.standard.object(forKey: "appLockEnabled")
+        addTeardownBlock {
+            if let prev { UserDefaults.standard.set(prev, forKey: "appLockEnabled") }
+            else { UserDefaults.standard.removeObject(forKey: "appLockEnabled") }
+        }
+        UserDefaults.standard.set(true, forKey: "appLockEnabled")
+
+        let lock = AppLock(isDeviceAuthAvailable: { true }) { _ in
+            c.calls += 1
+            if !c.shouldSucceed { throw NSError(domain: "LA", code: -2) }
+            return true
+        }
+        XCTAssertTrue(lock.isLocked, "khởi động nguội phải khoá sẵn")
+
+        // Mở app có phiên → hỏi Face ID 1 lần, người dùng bấm Huỷ
+        await lock.afterLaunch(hasSession: true)
+        XCTAssertEqual(c.calls, 1)
+        XCTAssertTrue(lock.isLocked)
+        XCTAssertNotNil(lock.lastError)
+
+        // Hộp thoại Face ID đóng khiến scenePhase chuyển inactive -> active: KHÔNG được bật lại vòng lặp
+        lock.handle(phase: .inactive, hasSession: true)
+        lock.handle(phase: .active, hasSession: true)
+        await Task.yield()
+        XCTAssertEqual(c.calls, 1)
+        XCTAssertFalse(lock.needsAutoUnlock)
+
+        // Chỉ khi thực sự đưa app vào nền rồi quay lại mới tự hỏi Face ID lại
+        lock.handle(phase: .background, hasSession: true)
+        XCTAssertTrue(lock.needsAutoUnlock)
+        c.shouldSucceed = true
+        lock.handle(phase: .active, hasSession: true)
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(c.calls, 2)
+        XCTAssertFalse(lock.isLocked)
+        XCTAssertNil(lock.lastError)
+    }
+
+    func testAppLockAfterLaunchWithoutSessionResets() async {
+        let prev = UserDefaults.standard.object(forKey: "appLockEnabled")
+        addTeardownBlock {
+            if let prev { UserDefaults.standard.set(prev, forKey: "appLockEnabled") }
+            else { UserDefaults.standard.removeObject(forKey: "appLockEnabled") }
+        }
+        UserDefaults.standard.set(true, forKey: "appLockEnabled")
+        let lock = AppLock(isDeviceAuthAvailable: { true }) { _ in true }
+        XCTAssertTrue(lock.isLocked)
+        await lock.afterLaunch(hasSession: false)
+        XCTAssertFalse(lock.isLocked)
+        XCTAssertFalse(lock.isCovered)
+        lock.prepareForRestore()
+        XCTAssertTrue(lock.isLocked)
+    }
 }

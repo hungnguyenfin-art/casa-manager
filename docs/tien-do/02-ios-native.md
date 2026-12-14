@@ -4,7 +4,7 @@
 
 ## Quyết định đã chốt (11/12/2026)
 - Backend: **Supabase ngay** (đăng nhập email/mật khẩu, vai trò từ bảng `user_roles`, RLS). Khi chưa cấu hình máy chủ: **chế độ DEMO** trên máy, khoá Face ID, chọn vai trò thử trong Cài đặt.
-- Tên **CASA Manager**, Bundle ID **vn.casamanager.app**, **iOS 18+**, iPhone + iPad.
+- Tên **CASA Manager**, Bundle ID **com.cuongtran.casamanager**, **iOS 18+**, iPhone + iPad.
 - Thư mục `ios-native/` (bản Capacitor `www/` vẫn giữ, cùng Bundle ID – chỉ phát hành một bản).
 
 ## Đã làm

@@ -341,13 +341,13 @@ extension SupabaseClient {
                 URLQueryItem(name: "user_id", value: "eq.\(uid)"),
             ]))?.first
             switch req?.status {
-            case "PENDING": throw CasaError.server("Tài khoản đang chờ quản trị viên duyệt. Bạn sẽ đăng nhập được sau khi được cấp quyền.")
-            case "REJECTED": throw CasaError.server("Yêu cầu mở tài khoản đã bị từ chối. Liên hệ quản trị viên chi nhánh.")
-            default: throw CasaError.server("Tài khoản chưa được cấp vai trò. Liên hệ quản trị viên chi nhánh.")
+            case "PENDING": throw CasaError.authRejected("Tài khoản đang chờ quản trị viên duyệt. Bạn sẽ đăng nhập được sau khi được cấp quyền.")
+            case "REJECTED": throw CasaError.authRejected("Yêu cầu mở tài khoản đã bị từ chối. Liên hệ quản trị viên chi nhánh.")
+            default: throw CasaError.authRejected("Tài khoản chưa được cấp vai trò. Liên hệ quản trị viên chi nhánh.")
             }
         }
         if role == .staff, (r.miscode ?? "").isEmpty {
-            throw CasaError.server("Tài khoản STAFF chưa được gắn MISCODE. Liên hệ quản trị viên.")
+            throw CasaError.authRejected("Tài khoản STAFF chưa được gắn MISCODE. Liên hệ quản trị viên.")
         }
         return UserProfile(role: role, mis: r.miscode)
     }

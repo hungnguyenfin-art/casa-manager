@@ -306,17 +306,16 @@
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
 					25188DDFB836A1FE3EDCD283 = {
-						DevelopmentTeam = "";
+						DevelopmentTeam = QWP9AN675X;
 						ProvisioningStyle = Automatic;
 					};
 					3DBF984A65699CE8EE9DE38B = {
-						DevelopmentTeam = "";
+						DevelopmentTeam = QWP9AN675X;
 						ProvisioningStyle = Automatic;
 					};
 				};
 			};
 			buildConfigurationList = 4DC2150904D5CB74599E2018 /* Build configuration list for PBXProject "CasaManager" */;
-			compatibilityVersion = "Xcode 14.0";
 			developmentRegion = vi;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -329,6 +328,7 @@
 				E33726277E72DAF17F9CBD52 /* XCLocalSwiftPackageReference "Packages/CasaCore" */,
 			);
 			preferredProjectObjectVersion = 77;
+			productRefGroup = 4244B6DC832199C3CB6E4E12 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
@@ -407,7 +407,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = vn.casamanager.app;
+				PRODUCT_BUNDLE_IDENTIFIER = com.cuongtran.casamanager;
 				PRODUCT_NAME = CasaManager;
 				SDKROOT = iphoneos;
 				SUPPORTS_MACCATALYST = NO;
@@ -453,7 +453,7 @@
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = QWP9AN675X;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
@@ -515,7 +515,7 @@
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = QWP9AN675X;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
@@ -558,7 +558,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = vn.casamanager.app.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.cuongtran.casamanager.tests;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/CasaManager.app/CasaManager";
@@ -576,7 +576,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = vn.casamanager.app.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.cuongtran.casamanager.tests;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/CasaManager.app/CasaManager";
@@ -597,7 +597,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = vn.casamanager.app;
+				PRODUCT_BUNDLE_IDENTIFIER = com.cuongtran.casamanager;
 				PRODUCT_NAME = CasaManager;
 				SDKROOT = iphoneos;
 				SUPPORTS_MACCATALYST = NO;

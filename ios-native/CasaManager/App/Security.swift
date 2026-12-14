@@ -7,7 +7,7 @@ import CasaCore
 
 /// Lưu phiên đăng nhập Supabase trong Keychain (chỉ máy này, mở khoá sau lần đầu mở máy).
 final class KeychainSessionStorage: SessionStorage {
-    private let service = "vn.casamanager.app.session"
+    private let service = "com.cuongtran.casamanager.session"
     private let account = "supabase"
 
     func load() -> AuthSession? {
@@ -52,12 +52,34 @@ final class AppLock {
     private(set) var isLocked = false
     private(set) var isCovered = false
     private(set) var lastError: String?
+    private(set) var needsAutoUnlock = false
     private var authenticating = false
+    private let checkAvailability: () -> Bool
+    private let evaluateAuth: @Sendable (String) async throws -> Bool
 
-    init() {
-        enabledStorage = UserDefaults.standard.object(forKey: Self.key) as? Bool ?? true
+    init(
+        isDeviceAuthAvailable: @escaping () -> Bool = {
+            LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
+        },
+        evaluateAuth: (@Sendable (String) async throws -> Bool)? = nil
+    ) {
+        self.checkAvailability = isDeviceAuthAvailable
+        self.evaluateAuth = evaluateAuth ?? { reason in
+            let ctx = LAContext()
+            ctx.localizedCancelTitle = "Huỷ"
+            return try await ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)
+        }
+        let enabled = UserDefaults.standard.object(forKey: Self.key) as? Bool ?? true
+        enabledStorage = enabled
         // Mở app từ trạng thái tắt hẳn: khoá sẵn (chưa hiện số liệu) cho tới khi biết có phiên đăng nhập hay không.
-        isLocked = enabledStorage && LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
+        isLocked = enabled && isDeviceAuthAvailable()
+    }
+
+    /// Gọi trước khi khôi phục lại phiên từ Keychain (ví dụ thử kết nối lại sau khi mất mạng).
+    func prepareForRestore() {
+        isLocked = isEnabled && isAvailable
+        needsAutoUnlock = false
+        lastError = nil
     }
 
     /// Gọi sau khi khôi phục phiên lúc mở app: có phiên thì đòi Face ID ngay, không có thì bỏ khoá.
@@ -68,7 +90,7 @@ final class AppLock {
 
     /// Máy có đặt mật mã / sinh trắc học không. Không có thì không thể khoá.
     var isAvailable: Bool {
-        LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
+        checkAvailability()
     }
 
     var biometryName: String {
@@ -86,27 +108,33 @@ final class AppLock {
         switch phase {
         case .background:
             isCovered = true
-            if isEnabled && isAvailable && hasSession { isLocked = true }
+            if isEnabled && isAvailable && hasSession {
+                isLocked = true
+                // Chỉ tự bật lại Face ID khi thực sự quay lại từ nền, tránh lặp vô hạn nếu người dùng vừa bấm Huỷ.
+                needsAutoUnlock = true
+            }
         case .inactive:
             isCovered = hasSession
         case .active:
             isCovered = false
-            if isLocked && hasSession { Task { await unlock() } }
+            if isLocked && hasSession && needsAutoUnlock {
+                needsAutoUnlock = false
+                Task { await unlock() }
+            }
         @unknown default:
             break
         }
     }
 
     func unlock() async {
+        needsAutoUnlock = false
         guard isLocked, !authenticating else { return }
         guard isAvailable else { isLocked = false; return }
         authenticating = true
+        lastError = nil
         defer { authenticating = false }
-        let ctx = LAContext()
-        ctx.localizedCancelTitle = "Huỷ"
         do {
-            let ok = try await ctx.evaluatePolicy(.deviceOwnerAuthentication,
-                                                  localizedReason: "Mở khoá CASA Manager để xem số liệu")
+            let ok = try await evaluateAuth("Mở khoá CASA Manager để xem số liệu")
             if ok { isLocked = false; lastError = nil }
         } catch {
             lastError = "Chưa mở khoá được. Thử lại."
@@ -117,5 +145,7 @@ final class AppLock {
     func reset() {
         isLocked = false
         isCovered = false
+        needsAutoUnlock = false
+        lastError = nil
     }
 }

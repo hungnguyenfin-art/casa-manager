@@ -2,7 +2,7 @@
 # Tạo lại CasaManager.xcodeproj:  xcodegen generate   (chạy trong thư mục ios-native/)
 name: CasaManager
 options:
-  bundleIdPrefix: vn.casamanager
+  bundleIdPrefix: com.cuongtran
   deploymentTarget:
     iOS: "18.0"
   developmentLanguage: vi
@@ -22,7 +22,7 @@ settings:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "1.0.0"
     CURRENT_PROJECT_VERSION: "1"
-    DEVELOPMENT_TEAM: ""
+    DEVELOPMENT_TEAM: "QWP9AN675X"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     LOCALIZATION_PREFERS_STRING_CATALOGS: YES
 
@@ -61,7 +61,7 @@ targets:
         SUPABASE_ANON_KEY: $(SUPABASE_ANON_KEY)
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: vn.casamanager.app
+        PRODUCT_BUNDLE_IDENTIFIER: com.cuongtran.casamanager
         PRODUCT_NAME: CasaManager
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -84,7 +84,7 @@ targets:
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
-        PRODUCT_BUNDLE_IDENTIFIER: vn.casamanager.app.tests
+        PRODUCT_BUNDLE_IDENTIFIER: com.cuongtran.casamanager.tests
         CODE_SIGN_STYLE: Automatic
 
 schemes:

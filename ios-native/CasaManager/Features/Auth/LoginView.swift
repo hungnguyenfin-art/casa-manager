@@ -3,6 +3,7 @@ import CasaCore
 
 struct LoginView: View {
     @Environment(SessionController.self) private var session
+    @Environment(AppLock.self) private var lock
     @State private var email = ""
     @State private var password = ""
     @State private var showPassword = false
@@ -19,6 +20,12 @@ struct LoginView: View {
             VStack(spacing: Theme.Space.xl) {
                 header
                 if session.isServerConfigured {
+                    if let err = session.restoreError {
+                        MessageBox(text: err, kind: .warn)
+                    }
+                    if session.hasSavedSession {
+                        savedSessionCard
+                    }
                     loginForm
                 } else {
                     MessageBox(text: "Ứng dụng chưa được kết nối máy chủ (Supabase). Bạn vẫn có thể dùng thử với dữ liệu DEMO lưu trên máy.",
@@ -145,6 +152,38 @@ struct LoginView: View {
             Link("Điều khoản", destination: AppEnvironment.Links.terms)
         }
         .font(.footnote)
+    }
+
+    private var savedSessionCard: some View {
+        VStack(spacing: Theme.Space.m) {
+            Text("Phiên đăng nhập trước vẫn được giữ trên máy. Khi có mạng trở lại, bấm thử lại để vào tiếp mà không cần nhập mật khẩu.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            Button {
+                Task { await retryRestore() }
+            } label: {
+                HStack {
+                    if busy { ProgressView().tint(.white) }
+                    Label("Thử kết nối lại", systemImage: "arrow.clockwise")
+                        .fontWeight(.semibold)
+                }
+                .frame(maxWidth: .infinity, minHeight: 30)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .disabled(busy)
+        }
+        .card()
+    }
+
+    private func retryRestore() async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        lock.prepareForRestore()
+        await session.restore()
+        await lock.afterLaunch(hasSession: session.store != nil)
     }
 
     private func signIn() async {

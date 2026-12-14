@@ -407,6 +407,64 @@ final class RefreshTests: XCTestCase {
         do { try await c.refreshIfNeeded(); XCTFail() } catch {}
         XCTAssertNil(c.session)
     }
+
+    @MainActor
+    func testRestorePreservesSessionOnNetworkErrorAndRecovers() async {
+        struct Offline: Error {}
+        var online = false
+        let valid = AuthSession(accessToken: "AT", refreshToken: "RT", expiresAt: Date().addingTimeInterval(3600), userID: "u-1", email: "a@b.vn")
+        let storage = MemorySessionStorage(valid)
+        final class SwitchTransport: HTTPTransport, @unchecked Sendable {
+            var isOnline: () -> Bool
+            init(_ isOnline: @escaping () -> Bool) { self.isOnline = isOnline }
+            func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+                guard isOnline() else { throw Offline() }
+                let path = request.url!.path
+                let body: Any
+                if path.hasSuffix("/rest/v1/user_roles") { body = [["role": "ADMIN", "miscode": NSNull()]] }
+                else if path.hasSuffix("/rest/v1/employees") { body = [["miscode": "D19961009", "full_name": "Nguyễn Thị Chinh"]] }
+                else { body = [Any]() }
+                let data = try JSONSerialization.data(withJSONObject: body)
+                return (data, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+            }
+        }
+        let session = SessionController(config: config, storage: storage, transport: SwitchTransport { online }, demoDirectory: tempDir())
+        await session.restore()
+        if case .signedOut = session.state {} else { XCTFail("mất mạng phải về signedOut") }
+        XCTAssertNotNil(storage.load(), "mất mạng không được xoá phiên trong Keychain")
+        XCTAssertTrue(session.hasSavedSession)
+        XCTAssertNotNil(session.restoreError)
+
+        online = true
+        await session.restore()
+        XCTAssertNotNil(session.store, "khi có mạng lại phải khôi phục thẳng mà không cần nhập mật khẩu")
+        XCTAssertNil(session.restoreError)
+    }
+
+    @MainActor
+    func testRestoreClearsSessionWhenUnauthorizedOrRoleRevoked() async {
+        let valid = AuthSession(accessToken: "AT", refreshToken: "RT", expiresAt: Date().addingTimeInterval(3600), userID: "u-1", email: "a@b.vn")
+        // 1. Máy chủ trả 401 khi lấy hồ sơ
+        let s1 = MemorySessionStorage(valid)
+        let t401 = MockTransport { _ in (401, ["message": "JWT expired"]) }
+        let c1 = SessionController(config: config, storage: s1, transport: t401, demoDirectory: tempDir())
+        await c1.restore()
+        XCTAssertNil(s1.load())
+        XCTAssertFalse(c1.hasSavedSession)
+        XCTAssertNotNil(c1.restoreError)
+
+        // 2. Tài khoản bị thu hồi vai trò (user_roles rỗng)
+        let s2 = MemorySessionStorage(valid)
+        let tNoRole = MockTransport { req in
+            if req.url!.path.hasSuffix("/rest/v1/user_roles") { return (200, [[String: Any]]()) }
+            return (200, [String: Any]())
+        }
+        let c2 = SessionController(config: config, storage: s2, transport: tNoRole, demoDirectory: tempDir())
+        await c2.restore()
+        XCTAssertNil(s2.load())
+        XCTAssertFalse(c2.hasSavedSession)
+        XCTAssertTrue(c2.restoreError?.contains("chưa được cấp vai trò") == true)
+    }
 }
 
 @MainActor

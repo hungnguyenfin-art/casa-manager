@@ -1,7 +1,7 @@
 # CASA Manager – app iOS native (SwiftUI)
 
 Bản iOS viết lại bằng Swift + SwiftUI từ bản web (`claude-artifact/index.html`), iOS 18+, iPhone và iPad.
-Bundle ID `vn.casamanager.app` · tên hiển thị **CASA Manager** · backend **Supabase** (đăng nhập + RLS) hoặc chế độ **DEMO** trên máy.
+Bundle ID `com.cuongtran.casamanager` · tên hiển thị **CASA Manager** · backend **Supabase** (đăng nhập + RLS) hoặc chế độ **DEMO** trên máy.
 
 ## Cấu trúc
 
@@ -90,6 +90,6 @@ Sửa logic trong `claude-artifact/index.html` → chạy `scripts/golden/make_g
 ## Việc thủ công còn lại
 
 - Xcode → Signing & Capabilities: chọn Team (hoặc để Codemagic ký tự động).
-- Tạo App ID `vn.casamanager.app` + app trong App Store Connect, thêm API Key vào Codemagic tên `CASA ASC Key`.
+- Tạo App ID `com.cuongtran.casamanager` + app trong App Store Connect, thêm API Key vào Codemagic tên `CASA ASC Key`.
 - Tắt đăng ký công khai, tạo tài khoản và gắn vai trò trên Supabase (bước trên).
 - Thử trên iPhone/iPad thật: Face ID, mở file từ app Tệp/Zalo, bảng Chia sẻ.

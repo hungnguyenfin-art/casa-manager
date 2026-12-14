@@ -42,20 +42,23 @@
 | File toàn GL khác: báo rõ + khoá nút nhập; bộ lọc có số lượng | ✅ |
 | Reset ô chọn file sau khi đọc (chọn lại đúng file đã sửa) | ✅ |
 | Đổi vai trò ở trang bị ẩn: địa chỉ về `#tong-quan` | ✅ |
-| iOS khoá Face ID khi mở app từ trạng thái tắt hẳn; nút Đăng xuất trên màn khoá | ✅ (chưa thử trên máy thật) |
+| iOS khoá Face ID khi mở app từ trạng thái tắt hẳn; nút Đăng xuất trên màn khoá; không lặp lại Face ID khi bấm Huỷ | ✅ (đã test `AppLock` qua unit test; chờ thử máy thật) |
+| iOS giữ phiên trong Keychain khi mất mạng lúc mở app + nút "Thử kết nối lại" (chỉ đăng xuất khi 401/thu hồi vai trò) | ✅ (đã test mock offline/401/khôi phục lại) |
 | iOS dọn file xuất tạm (sau 1 giờ và khi đăng xuất) | ✅ |
 | `site/` nội dung theo quy tắc mới | ✅ |
 | Mở file từ Zalo/Mail, iPad sidebar, xuất file chạy nền, đổi/quên mật khẩu, màn quản trị, so sánh "cuối tháng trước", biểu đồ theo ngày, cảnh báo ngoại tệ, lưu ghép cột, Edge Function xoá tài khoản, đổi email liên hệ, tắt workflow Capacitor | ⏳ tính năng mới / cần quyết định |
 
 ## Đã chạy
-- `swift test` CasaCore: 54/54 đạt (thêm test làm mới token, DEMO, hệ 1904, CSV, đường dẫn sheet, ngày hợp lệ, cán bộ đã nghỉ, nhật ký).
+- `swift test` CasaCore: **65/65 đạt** (sau khi gộp `origin/main`: thêm test `SessionController.restore` giữ phiên khi mất mạng, xoá phiên khi 401/mất vai trò, cùng các test `SignUp` và `SheetStreamReader`).
+- `xcodebuild test` trên iOS Simulator (`iPhone 18 Pro`): **72/72 đạt** (`CasaManagerTests`: 7/7 gồm test `AppLock` không lặp Face ID sau Huỷ; `CasaCoreTests`: 65/65).
+- `xcodebuild archive` (`Release`, `generic/platform=iOS`, `CODE_SIGNING_ALLOWED=NO`, Bundle ID `com.cuongtran.casamanager`): **`ARCHIVE SUCCEEDED`**.
 - Golden web ↔ iOS tạo lại: parseNum, định dạng số, Đến ngày (+ dòng dữ liệu, ô dưới), hệ 1904.
 - RLS: 29 kiểm tra đạt (local); SQL nhúng chạy sạch trên Postgres trống.
 - Supabase thật: migration 006 đã áp dụng; kiểm tra `is_valid_period_id` và index mới.
-- Playwright: nhập theo ngày/Đến ngày/cột 5, 3 kỳ, điện thoại 390px (không đè chữ, PDF + poster đủ khổ), DEMO + thật, file toàn GL khác, hệ 1904, CSV UTF-16, Excel kỳ đầu, đổi vai trò, `www/` chặn mạng.
+- Playwright / `dev-browser`: nhập theo ngày/Đến ngày/cột 5, 3 kỳ, điện thoại 390px (không đè chữ, PDF + poster đủ khổ), DEMO + thật, file toàn GL khác, hệ 1904, CSV UTF-16, Excel kỳ đầu, đổi vai trò, `www/` chặn mạng; `LoginView` trên Simulator hiển thị rõ ô nhập.
 
 ## Chưa chạy
-- `xcodebuild build/test` và giao diện iOS trên Simulator (môi trường Linux). Cần chạy workflow `ios-native-test` trên Codemagic hoặc GitHub Actions.
+- Thử trực tiếp trên iPhone/iPad thật sau khi đẩy TestFlight (Face ID phần cứng, mở file từ Tệp, bảng Chia sẻ, đăng nhập tài khoản Supabase thật).
 
 ## Cập nhật 12/12/2026 (tối)
 - GitHub Actions **iOS native** đã chạy đạt trên máy macOS của GitHub, sau commit sửa lỗi `c65ba2a`: `swift test` (Linux), Supabase RLS, và **build + test app SwiftUI trên iOS Simulator**. Các lần trước bị lỗi vì `CasaManagerTests` không biên dịch được.
