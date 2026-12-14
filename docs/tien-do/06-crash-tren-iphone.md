@@ -52,3 +52,8 @@ nên mức 1,3 GB đủ để bị đóng trên nhiều iPhone. Mức 289 MB an 
 - **Đo lại (Release `-O`, 100.000 dòng × 25 cột, 9,03 MB `.xlsx`):**
   - Đọc + tìm ngày + kiểm tra dữ liệu: **6,92 s → 1,70 s** (riêng `ReportDate.find`: 3,81 s → 0,027 s; `DataDate.find`: 0,38 s → 0,007 s). File 100.000 dòng × 8 cột với 80.000 `sharedStrings`: 1,04 s → **0,61 s**.
 - **Kiểm thử sau khi sửa:** `swift test` **69/69 đạt**; `xcodebuild test` (`iPhone 18 Pro`, iOS 27.2) **77/77 đạt**.
+
+### Ghi chú 14/12 (sau khi kéo commit 3117c6c)
+- GitHub Actions "iOS native" lỗi ở bước `swift test` trên Linux: test `testSharedStringsStreamMatchesXMLParserAcrossChunks`
+  lấy XMLParser làm chuẩn cho mục CDATA, nhưng XMLParser trên Linux bỏ qua CDATA (trên Mac thì trả nội dung).
+  App không lỗi – đã đổi test sang so với kết quả đúng ghi sẵn. `swift test` (Linux) 69/69 đạt.

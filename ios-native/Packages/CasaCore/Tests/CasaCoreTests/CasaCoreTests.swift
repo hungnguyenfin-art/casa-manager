@@ -590,7 +590,10 @@ final class SheetStreamReaderTests: XCTestCase {
         </sst>
         """
         let data = Data(xml.utf8)
-        let expected = XMLSharedStrings.parse(data)
+        // Kết quả đúng ghi sẵn: XMLParser của Apple trả nội dung CDATA qua foundCharacters, còn XMLParser
+        // trên Linux bỏ qua CDATA – không dùng nó làm chuẩn cho mục CDATA.
+        let expected = [" Đến ngày 11/12/2026 ", "Công ty A & B <C> Đà", "", "", "giữ nguyên &amp; <tag>"]
+        XCTAssertEqual(Array(XMLSharedStrings.parse(data).prefix(4)), Array(expected.prefix(4)), "XMLParser khớp các mục không có CDATA")
         for chunk in [1, 2, 3, 7, 64, 100_000] {
             let r = SharedStringsStreamReader()
             var i = 0
