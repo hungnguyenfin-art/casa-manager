@@ -23,3 +23,8 @@
 ## Chưa làm (để đợt sau, theo mục 3–4 bản rà soát)
 Tải dữ liệu theo kỳ + cache, nhập chia lô; xuất Excel/PDF chạy nền; đổi chi nhánh nhanh ở Tổng quan, đếm yêu cầu chờ duyệt;
 App Store (trang `site/` 404 do repo private, Quên/Đổi mật khẩu, màn xử lý yêu cầu xoá tài khoản, Open In, codemagic Capacitor).
+
+## Áp dụng Supabase (16/12)
+Migration 009 đã áp dụng (chủ dự án duyệt). Đối chiếu: 17.755 dòng, tổng cuối kỳ 84.890.324.844, 3 bản, 10 cán bộ, 3 tài khoản – giữ nguyên;
+khoá `employees` = (branch_id, miscode); `statement_timeout` của `authenticated` = 60s.
+App bản cũ trên iPhone: xem/nhập vẫn chạy; sửa danh mục cán bộ cần bản mới.
