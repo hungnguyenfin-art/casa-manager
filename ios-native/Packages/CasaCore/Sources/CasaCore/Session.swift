@@ -14,7 +14,15 @@ public final class SessionController {
     public private(set) var state: State = .loading
     public private(set) var email: String?
     public private(set) var restoreError: String?
+    /// Chi nhánh đang xem (dữ liệu thật).
+    public private(set) var branch: Branch?
+    /// Quản trị tổng: xem mọi chi nhánh, quản lý danh sách chi nhánh, duyệt tài khoản.
+    public private(set) var isSuper = false
+    /// Danh sách chi nhánh (quản trị tổng: tất cả, kể cả đã ẩn).
+    public private(set) var branches: [Branch] = []
     @ObservationIgnored public let config: SupabaseConfig?
+    /// Chi nhánh quản trị tổng chọn xem lần trước.
+    @ObservationIgnored private let lastBranchKey = "casa.super.branch"
     @ObservationIgnored let client: SupabaseClient?
     @ObservationIgnored let demoDirectory: URL
 
@@ -75,12 +83,13 @@ public final class SessionController {
 
     /// Mở tài khoản mới. Tài khoản mới không có quyền xem số liệu tới khi ADMIN duyệt.
     public func signUp(email rawEmail: String, password: String, confirm: String, fullName rawName: String,
-                       miscode rawMis: String, note rawNote: String) async throws -> SignUpResult {
+                       miscode rawMis: String, note rawNote: String, branchID: String?) async throws -> SignUpResult {
         guard let client else { throw CasaError.notConfigured }
         let input = try SignUpInput.validate(email: rawEmail, password: password, confirm: confirm,
                                              fullName: rawName, miscode: rawMis, note: rawNote)
+        guard let branchID, !branchID.isEmpty else { throw CasaError.server("Chọn chi nhánh của bạn.") }
         let outcome = try await client.signUp(email: input.email, password: input.password, fullName: input.fullName,
-                                              miscode: input.miscode, note: input.note)
+                                              miscode: input.miscode, note: input.note, branchID: branchID)
         guard outcome == .signedIn else { return .confirmEmail }
         do {
             try await activateOnline(client)
@@ -91,32 +100,106 @@ public final class SessionController {
         }
     }
 
-    // MARK: Duyệt tài khoản (ADMIN, dữ liệu thật)
-
-    public func accountRequests() async throws -> [AccountRequest] {
-        guard let client, store?.role == .admin, store?.isDemoMode == false else { throw CasaError.notConfigured }
-        return try await client.accountRequests()
+    /// Chi nhánh đang hoạt động cho màn đăng ký (chưa đăng nhập).
+    public func signUpBranches() async throws -> [Branch] {
+        guard let client else { throw CasaError.notConfigured }
+        return try await client.publicBranches()
     }
 
-    public func approveAccount(_ r: AccountRequest, role: Role, miscode: String?) async throws {
-        guard let client, store?.role == .admin else { throw CasaError.server("Chỉ ADMIN được duyệt tài khoản.") }
+    // MARK: Duyệt tài khoản (chỉ quản trị tổng, dữ liệu thật)
+
+    private func requireSuper(_ what: String) throws -> SupabaseClient {
+        guard let client, isSuper, store?.isDemoMode == false else {
+            throw CasaError.server("Chỉ quản trị tổng được \(what).")
+        }
+        return client
+    }
+
+    public func accountRequests() async throws -> [AccountRequest] {
+        try await requireSuper("xem yêu cầu mở tài khoản").accountRequests()
+    }
+
+    /// Danh mục cán bộ của một chi nhánh (chọn MISCODE khi duyệt STAFF).
+    public func employees(ofBranch id: String) async throws -> [Employee] {
+        try await requireSuper("xem danh mục chi nhánh khác").employees(branchID: id)
+    }
+
+    public func approveAccount(_ r: AccountRequest, role: Role, miscode: String?, branchID: String?) async throws {
+        let client = try requireSuper("duyệt tài khoản")
+        guard let branchID, !branchID.isEmpty else { throw CasaError.server("Chọn chi nhánh cho tài khoản.") }
         if role == .staff, (miscode ?? "").isEmpty { throw CasaError.server("STAFF phải gắn MISCODE.") }
-        try await client.approveAccount(userID: r.user_id, role: role, miscode: miscode)
-        await store?.log("Duyệt tài khoản \(r.email) – \(role.rawValue)")
+        try await client.approveAccount(userID: r.user_id, role: role, miscode: miscode, branchID: branchID)
+        let bn = branches.first { $0.id == branchID }?.name ?? ""
+        await store?.log("Duyệt tài khoản \(r.email) – \(role.rawValue)\(bn.isEmpty ? "" : " – \(bn)")")
     }
 
     public func rejectAccount(_ r: AccountRequest) async throws {
-        guard let client, store?.role == .admin else { throw CasaError.server("Chỉ ADMIN được từ chối tài khoản.") }
+        let client = try requireSuper("từ chối tài khoản")
         try await client.rejectAccount(userID: r.user_id)
         await store?.log("Từ chối tài khoản \(r.email)")
     }
 
-    private func activateOnline(_ client: SupabaseClient) async throws {
+    // MARK: Chi nhánh (quản trị tổng)
+
+    /// Đổi chi nhánh đang xem: tải lại toàn bộ số liệu của chi nhánh đó.
+    public func switchBranch(to id: String) async throws {
+        guard let client, isSuper else { throw CasaError.server("Chỉ quản trị tổng được đổi chi nhánh.") }
+        try await activateOnline(client, branchOverride: id)
+        UserDefaults.standard.set(id, forKey: lastBranchKey)
+    }
+
+    public func createBranch(code rawCode: String, name rawName: String) async throws {
+        let client = try requireSuper("tạo chi nhánh")
+        let (code, name) = try Self.validateBranch(code: rawCode, name: rawName)
+        let b = try await client.createBranch(code: code, name: name)
+        branches = try await client.branches()
+        await store?.log("Tạo chi nhánh \(b.title)")
+    }
+
+    public func updateBranch(_ b: Branch) async throws {
+        let client = try requireSuper("sửa chi nhánh")
+        let (code, name) = try Self.validateBranch(code: b.code, name: b.name)
+        var nb = b; nb.code = code; nb.name = name
+        try await client.updateBranch(nb)
+        branches = try await client.branches()
+        if branch?.id == nb.id { branch = nb }
+        await store?.log("Sửa chi nhánh \(nb.title)\(nb.active ? "" : " (ẩn)")")
+    }
+
+    /// Mã: chữ in hoa, số, "-" hoặc "_" (tối đa 20); tên 2–120 ký tự.
+    public static func validateBranch(code rawCode: String, name rawName: String) throws -> (String, String) {
+        let code = TextNorm.trim(rawCode).uppercased()
+        let name = TextNorm.trim(rawName)
+        guard (1...20).contains(code.count), code.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }) else {
+            throw CasaError.server("Mã chi nhánh chỉ gồm chữ, số, \"-\" hoặc \"_\" (tối đa 20 ký tự), ví dụ CN01.")
+        }
+        guard (2...120).contains(name.count) else { throw CasaError.server("Nhập tên chi nhánh (2–120 ký tự).") }
+        return (code, name)
+    }
+
+    private func activateOnline(_ client: SupabaseClient, branchOverride: String? = nil) async throws {
         try await client.refreshIfNeeded()
         let profile = try await client.fetchProfile()
-        let store = CasaStore(repository: SupabaseRepository(client: client), role: profile.role,
+        var list: [Branch] = []
+        if profile.isSuper {
+            list = try await client.branches()
+        } else if let own = try? await client.branches() {
+            list = own.filter { $0.id == profile.branchID }
+        }
+        // Quản trị tổng: chi nhánh vừa chọn → chi nhánh xem lần trước → chi nhánh của tài khoản → chi nhánh đầu tiên.
+        var branchID = profile.branchID
+        if profile.isSuper {
+            let remembered = UserDefaults.standard.string(forKey: lastBranchKey)
+            let wanted = [branchOverride, remembered, profile.branchID].compactMap { $0 }
+            branchID = wanted.first { id in list.contains { $0.id == id } } ?? list.first?.id
+        }
+        guard let branchID else { throw CasaError.authRejected("Tài khoản chưa được gắn chi nhánh. Liên hệ quản trị viên.") }
+        let store = CasaStore(repository: SupabaseRepository(client: client, branchID: branchID), role: profile.role,
                               myMis: profile.mis, isDemoMode: false)
         try await store.reload()
+        isSuper = profile.isSuper
+        branches = list
+        branch = list.first { $0.id == branchID }
         email = client.session?.email
         state = .active(store)
     }
@@ -140,6 +223,9 @@ public final class SessionController {
         }
         await client?.signOut()
         email = nil
+        branch = nil
+        branches = []
+        isSuper = false
         state = .signedOut
     }
 

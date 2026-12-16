@@ -8,10 +8,13 @@ insert into auth.users values
   ('00000000-0000-0000-0000-00000000000b', 'manager@demo.vn'),
   ('00000000-0000-0000-0000-00000000000c', 'vu@demo.vn'),
   ('00000000-0000-0000-0000-00000000000d', 'chua-cap-quyen@demo.vn');
-insert into public.user_roles values
-  ('00000000-0000-0000-0000-00000000000a', 'ADMIN', null),
-  ('00000000-0000-0000-0000-00000000000b', 'MANAGER', null),
-  ('00000000-0000-0000-0000-00000000000c', 'STAFF', 'D01800420');
+-- Chi nhánh mặc định CN01 (migration 008) chứa dữ liệu cũ; mọi tài khoản thử ở CN01.
+insert into public.user_roles (user_id, role, miscode, branch_id) values
+  ('00000000-0000-0000-0000-00000000000a', 'ADMIN', null, (select id from public.branches where code = 'CN01')),
+  ('00000000-0000-0000-0000-00000000000b', 'MANAGER', null, (select id from public.branches where code = 'CN01')),
+  ('00000000-0000-0000-0000-00000000000c', 'STAFF', 'D01800420', (select id from public.branches where code = 'CN01'));
+-- Quản trị tổng: tài khoản ADMIN ở trên.
+insert into public.platform_admins values ('00000000-0000-0000-0000-00000000000a');
 
 create or replace function pg_temp.login(uid text) returns void language plpgsql as $$
 begin
@@ -182,13 +185,13 @@ reset role;
 select pg_temp.login('00000000-0000-0000-0000-00000000000a');
 select pg_temp.check((select count(*) from public.account_requests where status = 'PENDING') >= 2, 'ADMIN thấy các yêu cầu chờ duyệt');
 do $$ begin
-  perform public.approve_account('00000000-0000-0000-0000-0000000000e1', 'STAFF', null);
+  perform public.approve_account('00000000-0000-0000-0000-0000000000e1', 'STAFF', null, (select id from public.branches where code = 'CN01'));
   raise exception 'KIỂM TRA THẤT BẠI: STAFF thiếu MISCODE';
 exception when raise_exception then
   if sqlerrm like 'KIỂM TRA%' then raise; end if;
 end $$;
 select pg_temp.check(true, 'STAFF phải có MISCODE');
-select public.approve_account('00000000-0000-0000-0000-0000000000e1', 'STAFF', 'd01800420');
+select public.approve_account('00000000-0000-0000-0000-0000000000e1', 'STAFF', 'd01800420', (select id from public.branches where code = 'CN01'));
 select pg_temp.check((select role = 'STAFF' and miscode = 'D01800420' from public.user_roles where user_id = '00000000-0000-0000-0000-0000000000e1'), 'ADMIN duyệt: cấp STAFF + MISCODE');
 select public.reject_account('00000000-0000-0000-0000-0000000000e2');
 select pg_temp.check((select status from public.account_requests where user_id = '00000000-0000-0000-0000-0000000000e2') = 'REJECTED', 'ADMIN từ chối');
@@ -198,3 +201,121 @@ select pg_temp.login('00000000-0000-0000-0000-0000000000e1');
 select pg_temp.check((select count(*) from public.casa_records) = (select count(*) from public.casa_records where miscode = 'D01800420'), 'sau khi duyệt: STAFF chỉ thấy khách hàng của mình');
 reset role;
 \echo 'TẤT CẢ KIỂM TRA MỞ TÀI KHOẢN ĐỀU ĐẠT'
+
+-- ===== Nhiều chi nhánh (migration 008) =====
+reset role;
+select pg_temp.check((select count(*) from public.reporting_periods where branch_id = (select id from public.branches where code = 'CN01'))
+  = (select count(*) from public.reporting_periods), 'dữ liệu cũ thuộc chi nhánh mặc định CN01');
+
+-- Chỉ quản trị tổng tạo chi nhánh
+select pg_temp.login('00000000-0000-0000-0000-00000000000b');
+do $$ begin
+  insert into public.branches (code, name) values ('CN99', 'Lén tạo');
+  raise exception 'KIỂM TRA THẤT BẠI: MANAGER tạo chi nhánh';
+exception when insufficient_privilege then null; end $$;
+select pg_temp.check(true, 'chỉ quản trị tổng tạo được chi nhánh');
+reset role;
+select pg_temp.login('00000000-0000-0000-0000-00000000000a');
+insert into public.branches (code, name) values ('CN02', 'Chi nhánh Hai'), ('CN03', 'Chi nhánh Ba (đã ẩn)');
+update public.branches set active = false where code = 'CN03';
+select pg_temp.check((select count(*) from public.branches) = 3, 'quản trị tổng thấy mọi chi nhánh, kể cả đã ẩn');
+reset role;
+
+-- Màn đăng ký (chưa đăng nhập): chỉ thấy chi nhánh đang hoạt động
+set role anon;
+select pg_temp.check((select count(*) from public.branches) = 2, 'chưa đăng nhập: thấy 2 chi nhánh đang hoạt động');
+select pg_temp.check(not exists (select 1 from public.branches where code = 'CN03'), 'không thấy chi nhánh đã ẩn');
+reset role;
+
+-- Đăng ký vào CN02; chi nhánh lạ / đã ẩn bị bỏ
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('00000000-0000-0000-0000-0000000000f1', 'admin2@demo.vn',
+   jsonb_build_object('full_name', 'Quản trị CN02', 'branch_id', (select id from public.branches where code = 'CN02'))),
+  ('00000000-0000-0000-0000-0000000000f2', 'la2@demo.vn', '{"full_name":"Lạ","branch_id":"không-phải-uuid"}'),
+  ('00000000-0000-0000-0000-0000000000f3', 'an@demo.vn',
+   jsonb_build_object('full_name', 'Chọn CN ẩn', 'branch_id', (select id from public.branches where code = 'CN03')));
+select pg_temp.check((select branch_id = (select id from public.branches where code = 'CN02') from public.account_requests
+  where user_id = '00000000-0000-0000-0000-0000000000f1'), 'yêu cầu lưu chi nhánh đã chọn');
+select pg_temp.check((select bool_and(branch_id is null) from public.account_requests
+  where user_id in ('00000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-0000000000f3')), 'chi nhánh lạ / đã ẩn bị bỏ, đăng ký không lỗi');
+
+-- ADMIN chi nhánh (không phải quản trị tổng) không duyệt được
+insert into public.user_roles (user_id, role, miscode, branch_id) values
+  ('00000000-0000-0000-0000-0000000000f2', 'ADMIN', null, (select id from public.branches where code = 'CN02'));
+select pg_temp.login('00000000-0000-0000-0000-0000000000f2');
+do $$ begin
+  perform public.approve_account('00000000-0000-0000-0000-0000000000f1', 'ADMIN', null, null);
+  raise exception 'KIỂM TRA THẤT BẠI: ADMIN chi nhánh duyệt tài khoản';
+exception when insufficient_privilege then null; end $$;
+select pg_temp.check(true, 'chỉ quản trị tổng duyệt tài khoản');
+reset role;
+delete from public.user_roles where user_id = '00000000-0000-0000-0000-0000000000f2';
+
+-- Quản trị tổng duyệt ADMIN cho CN02 (theo chi nhánh trong yêu cầu)
+select pg_temp.login('00000000-0000-0000-0000-00000000000a');
+select public.approve_account('00000000-0000-0000-0000-0000000000f1', 'ADMIN', null, null);
+select pg_temp.check((select branch_id = (select id from public.branches where code = 'CN02') from public.user_roles
+  where user_id = '00000000-0000-0000-0000-0000000000f1'), 'duyệt: gắn đúng chi nhánh của yêu cầu');
+reset role;
+
+-- ADMIN CN02: nhập cùng ngày với CN01 không đè; không thấy / không ghi được CN01
+select pg_temp.login('00000000-0000-0000-0000-0000000000f1');
+select pg_temp.check((select count(*) from public.reporting_periods) = 0, 'CN02 chưa thấy kỳ nào của CN01');
+select pg_temp.check((select count(*) from public.casa_records) = 0, 'CN02 không thấy dòng CASA của CN01');
+select pg_temp.check((select count(*) from public.employees) = 0, 'CN02 không thấy danh mục cán bộ CN01');
+insert into public.employees (miscode, full_name) values ('D55555555', 'Cán bộ CN02');
+select public.import_period('{"id":"2026-12","unit":"dong","file":"cn02.xlsx","rows":[{"mis":"D55555555","cif":"X1","gl":"421100000","end":77}]}'::jsonb);
+select pg_temp.check((select count(*) from public.reporting_periods) = 1 and (select sum(casa_end) from public.casa_records) = 77,
+  'CN02 nhập kỳ 2026-12 của mình');
+do $$ begin
+  perform public.import_period(jsonb_build_object('id', '2026-12', 'unit', 'dong', 'file', 'x', 'rows', '[]'::jsonb,
+                                                  'branch_id', (select id from public.branches where code = 'CN01')));
+  raise exception 'KIỂM TRA THẤT BẠI: ADMIN CN02 nhập vào CN01';
+exception when insufficient_privilege then null; end $$;
+select pg_temp.check(true, 'ADMIN chi nhánh không nhập được vào chi nhánh khác');
+do $$ begin
+  insert into public.employees (miscode, full_name, branch_id) values ('D66666666', 'X', (select id from public.branches where code = 'CN01'));
+  raise exception 'KIỂM TRA THẤT BẠI: ADMIN CN02 thêm cán bộ vào CN01';
+exception when insufficient_privilege then null; end $$;
+select pg_temp.check(true, 'không thêm cán bộ vào chi nhánh khác');
+delete from public.reporting_periods;
+do $$ begin
+  insert into public.audit_logs (user_id, action, branch_id) values (auth.uid(), 'x', (select id from public.branches where code = 'CN01'));
+  raise exception 'KIỂM TRA THẤT BẠI: ghi nhật ký vào chi nhánh khác';
+exception when insufficient_privilege then null; end $$;
+select pg_temp.check(true, 'không ghi nhật ký vào chi nhánh khác');
+insert into public.audit_logs (user_id, action) values (auth.uid(), 'Nhập kỳ');
+select pg_temp.check((select count(*) from public.audit_logs) = 1, 'nhật ký mặc định đúng chi nhánh, chỉ thấy của CN02');
+reset role;
+select pg_temp.check((select count(*) from public.reporting_periods where branch_id = (select id from public.branches where code = 'CN02')) = 0,
+  'ADMIN CN02 xoá được kỳ của chính mình');
+select pg_temp.check((select count(*) from public.reporting_periods where branch_id = (select id from public.branches where code = 'CN01')) >= 1,
+  'xoá ở CN02 không đụng CN01');
+
+-- MANAGER CN01 không thấy CN02
+select public.import_period(jsonb_build_object('id', '2026-12', 'unit', 'dong', 'file', 'cn02', 'branch_id',
+  (select id from public.branches where code = 'CN02'),
+  'rows', '[{"mis":"D55555555","cif":"X1","gl":"421100000","end":5}]'::jsonb));
+select pg_temp.login('00000000-0000-0000-0000-00000000000b');
+select pg_temp.check(not exists (select 1 from public.casa_records where miscode = 'D55555555'), 'MANAGER CN01 không thấy dữ liệu CN02');
+select pg_temp.check(not exists (select 1 from public.employees where miscode = 'D55555555'), 'MANAGER CN01 không thấy cán bộ CN02');
+reset role;
+
+-- Quản trị tổng: xem mọi chi nhánh, nhập cho chi nhánh khác bằng branch_id
+select pg_temp.login('00000000-0000-0000-0000-00000000000a');
+select pg_temp.check((select count(distinct branch_id) from public.reporting_periods) = 2, 'quản trị tổng thấy kỳ của cả 2 chi nhánh');
+select public.import_period(jsonb_build_object('id', '2026-12-15', 'unit', 'dong', 'file', 'qt', 'branch_id',
+  (select id from public.branches where code = 'CN02'), 'rows', '[{"mis":"D55555555","cif":"X2","gl":"421100000","end":9}]'::jsonb));
+select pg_temp.check(exists (select 1 from public.reporting_periods p join public.branches b on b.id = p.branch_id
+  where b.code = 'CN02' and p.id = '2026-12-15'), 'quản trị tổng nhập cho CN02');
+-- STAFF ở CN02 phải có MISCODE trong danh mục CN02 (không dùng được MISCODE của CN01)
+do $$ begin
+  perform public.approve_account('00000000-0000-0000-0000-0000000000f3', 'STAFF', 'D01800420',
+                                  (select id from public.branches where code = 'CN02'));
+  raise exception 'KIỂM TRA THẤT BẠI: gắn MISCODE CN01 cho STAFF CN02';
+exception when raise_exception then
+  if sqlerrm like 'KIỂM TRA%' then raise; end if;
+end $$;
+select pg_temp.check(true, 'STAFF chỉ gắn MISCODE thuộc danh mục chi nhánh của mình');
+reset role;
+\echo 'TẤT CẢ KIỂM TRA CHI NHÁNH ĐỀU ĐẠT'

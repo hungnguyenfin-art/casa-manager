@@ -18,6 +18,7 @@
 		92A11DC9BBC1147452C532DE /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 3F2E0408BDFA679C82FA8636 /* Assets.xcassets */; };
 		9FCFF27B5FEE82F956FCE445 /* ExportViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A98BCD3D1A297DAD2F1C5AF3 /* ExportViews.swift */; };
 		A0AA04C137115E4E304778B0 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = EECBE82609BA07861C7DF216 /* PrivacyInfo.xcprivacy */; };
+		A3865CE13FEA76CC668CC4A1 /* BranchesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30E38716332F0FCB7A9E7F35 /* BranchesView.swift */; };
 		A4A56B9A212731E86207D310 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E15E0089149B91F6482A7B7 /* RootView.swift */; };
 		A4FE1C91382548D20392566A /* CasaCore in Frameworks */ = {isa = PBXBuildFile; productRef = B0D6E35A58D03EA0A70C90B8 /* CasaCore */; };
 		A89F5FC9D82F6E7BE0D54826 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86F02FCD22352A7C30F32297 /* Theme.swift */; };
@@ -44,6 +45,7 @@
 		1A8BA0F625D11578C48125E1 /* CasaCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = CasaCore; path = Packages/CasaCore; sourceTree = SOURCE_ROOT; };
 		1C40C6B00CB1604C13F46514 /* DataViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataViews.swift; sourceTree = "<group>"; };
 		2A1B428FE823C43670A116B4 /* CasaManagerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CasaManagerApp.swift; sourceTree = "<group>"; };
+		30E38716332F0FCB7A9E7F35 /* BranchesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BranchesView.swift; sourceTree = "<group>"; };
 		313BAF18E8D34163E781C1A9 /* SignUpView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignUpView.swift; sourceTree = "<group>"; };
 		3E15E0089149B91F6482A7B7 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		3F2E0408BDFA679C82FA8636 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -194,6 +196,7 @@
 			isa = PBXGroup;
 			children = (
 				8DE9B29309B10162F4CB40AA /* AccountRequestsView.swift */,
+				30E38716332F0FCB7A9E7F35 /* BranchesView.swift */,
 				6C34551A6B3D1FE79FB9DF4E /* SettingsViews.swift */,
 			);
 			path = Settings;
@@ -316,6 +319,7 @@
 				};
 			};
 			buildConfigurationList = 4DC2150904D5CB74599E2018 /* Build configuration list for PBXProject "CasaManager" */;
+			compatibilityVersion = "Xcode 14.0";
 			developmentRegion = vi;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -328,7 +332,6 @@
 				E33726277E72DAF17F9CBD52 /* XCLocalSwiftPackageReference "Packages/CasaCore" */,
 			);
 			preferredProjectObjectVersion = 77;
-			productRefGroup = 4244B6DC832199C3CB6E4E12 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
@@ -356,6 +359,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				6EC5E3988427D9353C916845 /* AccountRequestsView.swift in Sources */,
+				A3865CE13FEA76CC668CC4A1 /* BranchesView.swift in Sources */,
 				AF926F3C903752A4F869BE7D /* CasaManagerApp.swift in Sources */,
 				AFD936C98F1EE1A129BE9B1E /* Components.swift in Sources */,
 				505A12A24310FE439298704E /* CrashTrail.swift in Sources */,

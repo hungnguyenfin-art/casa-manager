@@ -25,7 +25,8 @@
 - Báo cáo theo **tháng**, dùng **bản mới nhất** trong tháng. Biến động = CK bản này − CK của **file tải lên ngay trước đó** (bản có ngày báo cáo liền trước, có thể cùng tháng; web `prevSnap`/`prevOf`, iOS `PeriodID.base(forMonth:)`/`before`) (kỳ cũ có CASA bình quân thì dùng bình quân). **Bản số liệu thật không bao giờ lấy bản DEMO làm kỳ trước** (và ngược lại); app nối Supabase thật không cho nạp DEMO.
 - Không thay đổi số liệu nguồn; hiển thị triệu đồng, 2 chữ số thập phân; Excel sheet “Cán bộ bán hàng”: top 10 KH số dư lớn nhất gộp 1 cột, tỷ đồng.
 - Không đưa dữ liệu khách hàng thật vào repo hay dữ liệu demo.
-- **Mở tài khoản mới** (iOS, màn đăng nhập): ai cũng tạo được tài khoản đăng nhập, nhưng **không có quyền gì** tới khi ADMIN duyệt (bảng `account_requests`, hàm `approve_account`/`reject_account`, migration 007). App không bao giờ tự gửi vai trò; STAFF phải gắn MISCODE có trong danh mục.
+- **Mở tài khoản mới** (iOS, màn đăng nhập): ai cũng tạo được tài khoản đăng nhập (chọn **chi nhánh** từ danh sách), nhưng **không có quyền gì** tới khi **quản trị tổng** duyệt (bảng `account_requests`, hàm `approve_account`/`reject_account`, migration 007–008). App không bao giờ tự gửi vai trò; STAFF phải gắn MISCODE có trong danh mục của chi nhánh.
+- **Nhiều chi nhánh** (migration 008): mỗi chi nhánh có số liệu, danh mục cán bộ, nhật ký riêng; tài khoản chỉ xem chi nhánh của mình; quản trị tổng (`platform_admins`) xem mọi chi nhánh, tạo chi nhánh, duyệt tài khoản. Mã bản số liệu duy nhất theo chi nhánh. Mọi truy vấn/ghi của app kèm `branch_id`.
 - Đọc file Excel: mỗi dòng chỉ dài tới ô có dữ liệu cuối của dòng đó (web `sheetAOA`, iOS `SheetStreamReader` – đọc trang tính theo từng đoạn trong lúc giải nén, không giữ cả XML trong bộ nhớ) – không dùng `sheet_to_json(defval)` hay ma trận đặc theo vùng trang tính (ô lạc ở cột XFD làm hết bộ nhớ).
 
 ## Mỗi lần cập nhật: kiểm tra rồi đẩy lên GitHub

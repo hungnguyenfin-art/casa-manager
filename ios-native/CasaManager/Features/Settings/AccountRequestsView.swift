@@ -19,18 +19,18 @@ struct AccountRequestsView: View {
                     Text("Không có yêu cầu nào đang chờ.").foregroundStyle(.secondary)
                 }
                 ForEach(pending) { r in
-                    Button { reviewing = r } label: { RequestRow(request: r) }
+                    Button { reviewing = r } label: { RequestRow(request: r, branch: branchName(r.branch_id)) }
                 }
             } header: {
                 Text("Chờ duyệt (\(pending.count))")
             } footer: {
-                Text("Tài khoản chưa duyệt không xem được số liệu nào. STAFF chỉ xem khách hàng của MISCODE được gắn.")
+                Text("Tài khoản chưa duyệt không xem được số liệu nào. Khi duyệt, chọn chi nhánh và vai trò; STAFF chỉ xem khách hàng của MISCODE được gắn.")
             }
             let done = requests.filter { !$0.isPending }
             if !done.isEmpty {
                 Section("Đã xử lý") {
                     ForEach(done) { r in
-                        Button { reviewing = r } label: { RequestRow(request: r) }
+                        Button { reviewing = r } label: { RequestRow(request: r, branch: branchName(r.branch_id)) }
                     }
                 }
             }
@@ -44,6 +44,10 @@ struct AccountRequestsView: View {
         .errorAlert($error)
     }
 
+    private func branchName(_ id: String?) -> String? {
+        id.flatMap { id in session.branches.first { $0.id == id }?.name }
+    }
+
     private func load() async {
         loading = true
         defer { loading = false }
@@ -53,6 +57,7 @@ struct AccountRequestsView: View {
 
 private struct RequestRow: View {
     let request: AccountRequest
+    let branch: String?
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack {
@@ -63,6 +68,9 @@ private struct RequestRow: View {
                      background: request.isPending ? Theme.brandSoft : Color.secondary.opacity(0.12))
             }
             Text(request.email).font(.caption).foregroundStyle(.secondary)
+            Label(branch ?? "Chưa chọn chi nhánh", systemImage: "building.2")
+                .font(.caption)
+                .foregroundStyle(branch == nil ? Theme.down : .secondary)
             HStack(spacing: 8) {
                 if let m = request.miscode { Text("MISCODE \(m)").font(.caption.monospaced()) }
                 if let n = request.note { Text(n).font(.caption).lineLimit(1) }
@@ -74,12 +82,15 @@ private struct RequestRow: View {
 
 private struct ApproveSheet: View {
     @Environment(SessionController.self) private var session
-    @Environment(CasaStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     let request: AccountRequest
     let onChange: () async -> Void
     @State private var role: Role = .staff
     @State private var miscode = ""
+    @State private var branchID = ""
+    /// Danh mục cán bộ đang hoạt động của chi nhánh được chọn.
+    @State private var employees: [Employee] = []
+    @State private var loadingEmployees = false
     @State private var busy = false
     @State private var error: String?
     @State private var confirmReject = false
@@ -95,26 +106,34 @@ private struct ApproveSheet: View {
                     LabeledContent("Trạng thái", value: request.statusTitle)
                 }
                 Section {
+                    Picker("Chi nhánh", selection: $branchID) {
+                        Text("— Chọn chi nhánh —").tag("")
+                        ForEach(session.branches) { b in Text(b.active ? b.title : "\(b.title) – đã ẩn").tag(b.id) }
+                    }
                     Picker("Vai trò", selection: $role) {
                         Text("Cán bộ (STAFF)").tag(Role.staff)
                         Text("Quản lý (MANAGER)").tag(Role.manager)
                         Text("Quản trị (ADMIN)").tag(Role.admin)
                     }
                     if role == .staff {
-                        Picker("MISCODE", selection: $miscode) {
-                            Text("— Chọn cán bộ —").tag("")
-                            ForEach(store.employees) { e in Text("\(e.mis) · \(e.name)").tag(e.mis) }
+                        if loadingEmployees {
+                            HStack { ProgressView(); Text("Đang tải danh mục cán bộ…").foregroundStyle(.secondary) }
+                        } else {
+                            Picker("MISCODE", selection: $miscode) {
+                                Text("— Chọn cán bộ —").tag("")
+                                ForEach(employees) { e in Text("\(e.mis) · \(e.name)").tag(e.mis) }
+                            }
                         }
-                        if let m = request.miscode, !store.employees.contains(where: { $0.mis == m }) {
-                            MessageBox(text: "MISCODE \(m) người đăng ký khai không có trong danh mục cán bộ. Thêm vào danh mục trước, hoặc chọn đúng cán bộ.", kind: .warn)
+                        if !loadingEmployees, !branchID.isEmpty, let m = request.miscode, !employees.contains(where: { $0.mis == m }) {
+                            MessageBox(text: "MISCODE \(m) người đăng ký khai không có trong danh mục cán bộ của chi nhánh này. Thêm vào danh mục chi nhánh trước, hoặc chọn đúng cán bộ.", kind: .warn)
                         }
                     }
                 } header: {
                     Text("Cấp quyền")
                 } footer: {
-                    Text(role == .staff ? "STAFF chỉ xem khách hàng của MISCODE được gắn."
-                         : role == .manager ? "MANAGER xem toàn chi nhánh, không nhập/xoá dữ liệu."
-                         : "ADMIN có toàn quyền: nhập dữ liệu, danh mục cán bộ, duyệt tài khoản.")
+                    Text(role == .staff ? "STAFF chỉ xem khách hàng của MISCODE được gắn, trong chi nhánh đã chọn."
+                         : role == .manager ? "MANAGER xem toàn bộ chi nhánh đã chọn, không nhập/xoá dữ liệu."
+                         : "ADMIN của chi nhánh: nhập dữ liệu, danh mục cán bộ, nhật ký – chỉ trong chi nhánh đã chọn.")
                 }
                 Section {
                     Button {
@@ -122,7 +141,7 @@ private struct ApproveSheet: View {
                     } label: {
                         HStack { if busy { ProgressView() }; Text(request.isPending ? "Duyệt và cấp quyền" : "Cập nhật quyền").fontWeight(.semibold) }
                     }
-                    .disabled(busy || (role == .staff && miscode.isEmpty))
+                    .disabled(busy || branchID.isEmpty || (role == .staff && miscode.isEmpty))
                     if request.status != "REJECTED" {
                         Button("Từ chối / thu hồi quyền", role: .destructive) { confirmReject = true }
                             .disabled(busy)
@@ -133,8 +152,9 @@ private struct ApproveSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Đóng") { dismiss() } } }
             .onAppear {
-                if let m = request.miscode, store.employees.contains(where: { $0.mis == m }) { miscode = m }
+                if branchID.isEmpty { branchID = request.branch_id ?? "" }
             }
+            .task(id: branchID) { await loadEmployees() }
             .confirmationDialog("Từ chối tài khoản \(request.email)?", isPresented: $confirmReject, titleVisibility: .visible) {
                 Button("Từ chối", role: .destructive) { Task { await reject() } }
                 Button("Huỷ", role: .cancel) {}
@@ -149,9 +169,20 @@ private struct ApproveSheet: View {
         busy = true
         defer { busy = false }
         do {
-            try await session.approveAccount(request, role: role, miscode: role == .staff ? miscode : nil)
+            try await session.approveAccount(request, role: role, miscode: role == .staff ? miscode : nil, branchID: branchID)
             await onChange()
             dismiss()
+        } catch { self.error = error.localizedDescription }
+    }
+
+    private func loadEmployees() async {
+        guard !branchID.isEmpty else { employees = []; return }
+        loadingEmployees = true
+        defer { loadingEmployees = false }
+        do {
+            employees = try await session.employees(ofBranch: branchID)
+            if !employees.contains(where: { $0.mis == miscode }) { miscode = "" }
+            if miscode.isEmpty, let m = request.miscode, employees.contains(where: { $0.mis == m }) { miscode = m }
         } catch { self.error = error.localizedDescription }
     }
 

@@ -18,7 +18,10 @@ struct SettingsView: View {
                 } else {
                     LabeledContent("Email", value: session.email ?? "")
                 }
-                LabeledContent("Vai trò", value: store.role.title)
+                LabeledContent("Vai trò", value: session.isSuper ? "\(store.role.title) · Quản trị tổng" : store.role.title)
+                if !store.isDemoMode, let b = session.branch {
+                    LabeledContent("Chi nhánh", value: b.title)
+                }
                 if let mis = store.myMis, store.role == .staff {
                     LabeledContent("MISCODE", value: "\(mis) · \(store.name(mis))")
                 }
@@ -27,6 +30,10 @@ struct SettingsView: View {
 
             if store.isDemoMode {
                 DemoRoleSection()
+            }
+
+            if session.isSuper && !store.isDemoMode {
+                SuperAdminSection()
             }
 
             Section {
@@ -47,11 +54,6 @@ struct SettingsView: View {
                     }
                     NavigationLink { AuditView() } label: {
                         LabeledContent("Nhật ký thao tác", value: "\(store.audit.count)")
-                    }
-                    if store.role == .admin && !store.isDemoMode {
-                        NavigationLink { AccountRequestsView() } label: {
-                            Label("Duyệt tài khoản mới", systemImage: "person.badge.shield.checkmark")
-                        }
                     }
                 }
             }
@@ -308,5 +310,46 @@ struct AccountDeletionView: View {
         } catch {
             self.error = error.localizedDescription
         }
+    }
+}
+
+/// Quản trị tổng: đổi chi nhánh đang xem, quản lý danh sách chi nhánh, duyệt tài khoản.
+private struct SuperAdminSection: View {
+    @Environment(SessionController.self) private var session
+    @State private var switching = false
+    @State private var error: String?
+
+    var body: some View {
+        Section {
+            Picker("Chi nhánh đang xem", selection: Binding(
+                get: { session.branch?.id ?? "" },
+                set: { id in
+                    guard id != session.branch?.id, !id.isEmpty else { return }
+                    switching = true
+                    Task {
+                        defer { switching = false }
+                        do { try await session.switchBranch(to: id) } catch { self.error = error.localizedDescription }
+                    }
+                })) {
+                ForEach(session.branches) { b in
+                    Text(b.active ? b.title : "\(b.title) – đã ẩn").tag(b.id)
+                }
+            }
+            .disabled(switching)
+            if switching {
+                HStack { ProgressView(); Text("Đang tải số liệu chi nhánh…").foregroundStyle(.secondary) }
+            }
+            NavigationLink { BranchesView() } label: {
+                LabeledContent("Danh sách chi nhánh", value: "\(session.branches.count)")
+            }
+            NavigationLink { AccountRequestsView() } label: {
+                Label("Duyệt tài khoản mới", systemImage: "person.badge.shield.checkmark")
+            }
+        } header: {
+            Text("Quản trị tổng")
+        } footer: {
+            Text("Mỗi chi nhánh có số liệu và danh mục cán bộ riêng. Tài khoản chỉ xem được chi nhánh của mình; quản trị tổng xem được mọi chi nhánh.")
+        }
+        .errorAlert($error)
     }
 }

@@ -180,7 +180,7 @@ final class MockTransport: HTTPTransport, @unchecked Sendable {
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         requests.append(request)
         let (status, body) = handler(request)
-        let data = try JSONSerialization.data(withJSONObject: body)
+        let data = try JSONSerialization.data(withJSONObject: body, options: [.fragmentsAllowed])
         return (data, HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
     }
 }
@@ -198,7 +198,9 @@ final class SessionTests: XCTestCase {
         let t = MockTransport { req in
             let path = req.url!.path
             if path.hasSuffix("/auth/v1/token") { return (200, self.tokenBody()) }
-            if path.hasSuffix("/rest/v1/user_roles") { return (200, [["role": "STAFF", "miscode": "D01800420"]]) }
+            if path.hasSuffix("/rest/v1/user_roles") { return (200, [["role": "STAFF", "miscode": "D01800420", "branch_id": "b-cn01"]]) }
+            if path.hasSuffix("/rest/v1/rpc/is_super") { return (200, false) }
+            if path.hasSuffix("/rest/v1/branches") { return (200, [["id": "b-cn01", "code": "CN01", "name": "Chi nhánh Một", "active": true]]) }
             if path.hasSuffix("/rest/v1/employees") {
                 return (200, [["miscode": "D01800420", "full_name": "Hàn Đức Vũ", "active": true],
                               ["miscode": "D09999999", "full_name": "Cán Bộ Đã Nghỉ", "active": false]])
@@ -421,7 +423,7 @@ final class RefreshTests: XCTestCase {
                 guard isOnline() else { throw Offline() }
                 let path = request.url!.path
                 let body: Any
-                if path.hasSuffix("/rest/v1/user_roles") { body = [["role": "ADMIN", "miscode": NSNull()]] }
+                if path.hasSuffix("/rest/v1/user_roles") { body = [["role": "ADMIN", "miscode": NSNull(), "branch_id": "b-cn01"]] }
                 else if path.hasSuffix("/rest/v1/employees") { body = [["miscode": "D19961009", "full_name": "Nguyễn Thị Chinh"]] }
                 else { body = [Any]() }
                 let data = try JSONSerialization.data(withJSONObject: body)
@@ -499,7 +501,7 @@ final class SignUpTests: XCTestCase {
         let storage = MemorySessionStorage()
         let s = SessionController(config: config, storage: storage, transport: t, demoDirectory: dir())
         let r = try await s.signUp(email: "Moi@demo.vn", password: "abc12345", confirm: "abc12345",
-                                   fullName: "Cán Bộ Mới", miscode: "d01800420", note: "PGD 1")
+                                   fullName: "Cán Bộ Mới", miscode: "d01800420", note: "PGD 1", branchID: "b-cn01")
         XCTAssertEqual(r, .pendingApproval)
         XCTAssertNil(s.store, "chưa được duyệt thì không vào app")
         XCTAssertNil(storage.session, "không giữ phiên của tài khoản chưa duyệt")
@@ -514,17 +516,17 @@ final class SignUpTests: XCTestCase {
     func testSignUpNeedsEmailConfirmationAndExisting() async throws {
         let t1 = MockTransport { _ in (200, ["id": "u-x", "email": "moi@demo.vn", "identities": [["id": "1"]]]) }
         let s1 = SessionController(config: config, storage: MemorySessionStorage(), transport: t1, demoDirectory: dir())
-        let r = try await s1.signUp(email: "moi@demo.vn", password: "abc12345", confirm: "abc12345", fullName: "Ab", miscode: "", note: "")
+        let r = try await s1.signUp(email: "moi@demo.vn", password: "abc12345", confirm: "abc12345", fullName: "Ab", miscode: "", note: "", branchID: "b-cn01")
         XCTAssertEqual(r, .confirmEmail)
 
         let t2 = MockTransport { _ in (200, ["id": "u-x", "email": "moi@demo.vn", "identities": [Any]()]) }
         let s2 = SessionController(config: config, storage: MemorySessionStorage(), transport: t2, demoDirectory: dir())
-        do { _ = try await s2.signUp(email: "moi@demo.vn", password: "abc12345", confirm: "abc12345", fullName: "Ab", miscode: "", note: ""); XCTFail() }
+        do { _ = try await s2.signUp(email: "moi@demo.vn", password: "abc12345", confirm: "abc12345", fullName: "Ab", miscode: "", note: "", branchID: "b-cn01"); XCTFail() }
         catch { XCTAssertTrue(error.localizedDescription.contains("đã có tài khoản")) }
 
         let t3 = MockTransport { _ in (422, ["code": 422, "error_code": "signup_disabled", "msg": "Signups not allowed for this instance"]) }
         let s3 = SessionController(config: config, storage: MemorySessionStorage(), transport: t3, demoDirectory: dir())
-        do { _ = try await s3.signUp(email: "moi@demo.vn", password: "abc12345", confirm: "abc12345", fullName: "Ab", miscode: "", note: ""); XCTFail() }
+        do { _ = try await s3.signUp(email: "moi@demo.vn", password: "abc12345", confirm: "abc12345", fullName: "Ab", miscode: "", note: "", branchID: "b-cn01"); XCTFail() }
         catch { XCTAssertTrue(error.localizedDescription.contains("tắt chức năng mở tài khoản")) }
     }
 
@@ -574,5 +576,118 @@ final class SignUpTests: XCTestCase {
         let errData = try JSONSerialization.data(withJSONObject: ["code": "57014", "message": "canceling statement due to statement timeout"])
         let msg = SupabaseClient.error(from: errData, status: 500).localizedDescription
         XCTAssertTrue(msg.contains("quá thời gian"), msg)
+    }
+}
+
+@MainActor
+final class BranchTests: XCTestCase {
+    let config = SupabaseConfig(url: URL(string: "https://demo-project.supabase.co")!, anonKey: "sb_publishable_test")
+    let valid = AuthSession(accessToken: "AT", refreshToken: "RT", expiresAt: Date().addingTimeInterval(3600), userID: "u-1", email: "qt@demo.vn")
+    func dir() -> URL { FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString) }
+
+    private func query(_ r: URLRequest, _ name: String) -> String? {
+        URLComponents(url: r.url!, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == name }?.value
+    }
+
+    /// Máy chủ giả: 2 chi nhánh, mỗi chi nhánh một bản số liệu riêng (lọc theo branch_id trong truy vấn).
+    private func server(isSuper: Bool, ownBranch: String = "b1") -> MockTransport {
+        MockTransport { [self] req in
+            let path = req.url!.path
+            let br = query(req, "branch_id")?.replacingOccurrences(of: "eq.", with: "")
+            switch true {
+            case path.hasSuffix("/rest/v1/user_roles"): return (200, [["role": "ADMIN", "miscode": NSNull(), "branch_id": ownBranch]])
+            case path.hasSuffix("/rpc/is_super"): return (200, isSuper)
+            case path.hasSuffix("/rest/v1/branches"):
+                return (200, [["id": "b1", "code": "CN01", "name": "Chi nhánh Một", "active": true],
+                              ["id": "b2", "code": "CN02", "name": "Chi nhánh Hai", "active": true]])
+            case path.hasSuffix("/rest/v1/employees"): return (200, [["miscode": "D0000000" + (br == "b2" ? "2" : "1"), "full_name": "CB \(br ?? "?")"]])
+            case path.hasSuffix("/rest/v1/reporting_periods"):
+                return (200, [["id": br == "b2" ? "2026-12-12" : "2026-12-09", "source_file": "f", "source_unit": "dong", "is_demo": false, "has_avg": false]])
+            case path.hasSuffix("/rest/v1/casa_records"):
+                return (200, [["period_id": br == "b2" ? "2026-12-12" : "2026-12-09", "miscode": "D00000001", "cif": "C-\(br ?? "?")", "casa_end": br == "b2" ? 2_000_000 : 1_000_000]])
+            default: return (200, [Any]())
+            }
+        }
+    }
+
+    func testStaffBranchLoadsOnlyOwnBranchWithFilter() async throws {
+        let t = server(isSuper: false, ownBranch: "b2")
+        let s = SessionController(config: config, storage: MemorySessionStorage(valid), transport: t, demoDirectory: dir())
+        await s.restore()
+        XCTAssertEqual(s.branch?.code, "CN02")
+        XCTAssertFalse(s.isSuper)
+        XCTAssertEqual(s.store?.periods.map(\.id), ["2026-12-12"])
+        for table in ["employees", "reporting_periods", "casa_records", "audit_logs"] {
+            let r = t.requests.first { $0.url!.path.hasSuffix("/rest/v1/\(table)") }
+            XCTAssertEqual(r.flatMap { query($0, "branch_id") }, "eq.b2", "\(table) phải lọc theo chi nhánh")
+        }
+        do { _ = try await s.accountRequests(); XCTFail("chỉ quản trị tổng xem yêu cầu") } catch {}
+        do { try await s.switchBranch(to: "b1"); XCTFail("không phải quản trị tổng thì không đổi chi nhánh") } catch {}
+    }
+
+    func testSuperSwitchesBranch() async throws {
+        UserDefaults.standard.removeObject(forKey: "casa.super.branch")
+        let t = server(isSuper: true, ownBranch: "b1")
+        let s = SessionController(config: config, storage: MemorySessionStorage(valid), transport: t, demoDirectory: dir())
+        await s.restore()
+        XCTAssertTrue(s.isSuper)
+        XCTAssertEqual(s.branches.count, 2)
+        XCTAssertEqual(s.branch?.id, "b1")
+        XCTAssertEqual(s.store?.report()?.totals.end, 1, "triệu đồng")
+        try await s.switchBranch(to: "b2")
+        XCTAssertEqual(s.branch?.name, "Chi nhánh Hai")
+        XCTAssertEqual(s.store?.periods.map(\.id), ["2026-12-12"])
+        XCTAssertEqual(s.store?.report()?.totals.end, 2, "triệu đồng")
+        // Mở lại app: nhớ chi nhánh đã chọn
+        let s2 = SessionController(config: config, storage: MemorySessionStorage(valid), transport: server(isSuper: true), demoDirectory: dir())
+        await s2.restore()
+        XCTAssertEqual(s2.branch?.id, "b2")
+        UserDefaults.standard.removeObject(forKey: "casa.super.branch")
+    }
+
+    func testWritesCarryBranch() async throws {
+        let t = MockTransport { _ in (201, [Any]()) }
+        let c = SupabaseClient(config: config, transport: t, storage: MemorySessionStorage(valid))
+        let repo = SupabaseRepository(client: c, branchID: "b2")
+        try await repo.savePeriod(Period(id: "2026-12-12", unit: .dong, fileName: "f", importedAt: "", isDemo: false, hasAvg: false,
+                                         excluded: 0, rows: [CasaRow(mis: "D00000001", cif: "C1", gl: "421100000", end: 5)]))
+        let p = try JSONSerialization.jsonObject(with: t.requests.last!.httpBody!) as! [String: Any]
+        XCTAssertEqual((p["p"] as? [String: Any])?["branch_id"] as? String, "b2")
+        try await repo.saveEmployees([Employee(mis: "D00000001", name: "A")], previous: [])
+        let emps = try JSONSerialization.jsonObject(with: t.requests.last!.httpBody!) as! [[String: Any]]
+        XCTAssertEqual(emps.first?["branch_id"] as? String, "b2")
+        try await repo.appendAudit(AuditEntry(t: "", role: "ADMIN", action: "x"))
+        let a = try JSONSerialization.jsonObject(with: t.requests.last!.httpBody!) as! [String: Any]
+        XCTAssertEqual(a["branch_id"] as? String, "b2")
+        try await repo.deletePeriod("2026-12-12")
+        XCTAssertEqual(query(t.requests.last!, "branch_id"), "eq.b2", "xoá chỉ trong chi nhánh")
+    }
+
+    func testSignUpSendsBranchAndRequiresIt() async throws {
+        var meta: [String: Any] = [:]
+        let t = MockTransport { req in
+            if req.url!.path.hasSuffix("/auth/v1/signup") {
+                meta = ((try? JSONSerialization.jsonObject(with: req.httpBody!)) as? [String: Any])?["data"] as? [String: Any] ?? [:]
+                return (200, ["id": "u", "email": "x@y.vn", "identities": [["id": "1"]]])
+            }
+            if req.url!.path.hasSuffix("/rest/v1/branches") {
+                XCTAssertEqual(req.value(forHTTPHeaderField: "Authorization"), "Bearer sb_publishable_test", "chưa đăng nhập: dùng khoá publishable")
+                return (200, [["id": "b1", "code": "CN01", "name": "Một", "active": true]])
+            }
+            return (404, [String: Any]())
+        }
+        let s = SessionController(config: config, storage: MemorySessionStorage(), transport: t, demoDirectory: dir())
+        let list = try await s.signUpBranches()
+        XCTAssertEqual(list.map(\.code), ["CN01"])
+        do { _ = try await s.signUp(email: "x@y.vn", password: "abc12345", confirm: "abc12345", fullName: "Ab", miscode: "", note: "", branchID: nil); XCTFail() }
+        catch { XCTAssertTrue(error.localizedDescription.contains("chi nhánh")) }
+        _ = try await s.signUp(email: "x@y.vn", password: "abc12345", confirm: "abc12345", fullName: "Ab", miscode: "", note: "", branchID: "b1")
+        XCTAssertEqual(meta["branch_id"] as? String, "b1")
+    }
+
+    func testValidateBranch() throws {
+        XCTAssertTrue(try SessionController.validateBranch(code: " cn-05 ", name: " Chi nhánh Năm ") == ("CN-05", "Chi nhánh Năm"))
+        XCTAssertThrowsError(try SessionController.validateBranch(code: "CN 05", name: "Năm"))
+        XCTAssertThrowsError(try SessionController.validateBranch(code: "CN05", name: "N"))
     }
 }

@@ -9,6 +9,10 @@ struct SignUpView: View {
     /// (thông báo cho màn đăng nhập, email vừa đăng ký)
     let onDone: (String, String) -> Void
 
+    @State private var branches: [Branch] = []
+    @State private var branchID = ""
+    @State private var loadingBranches = false
+    @State private var branchError: String?
     @State private var fullName = ""
     @State private var email = ""
     @State private var miscode = ""
@@ -42,6 +46,26 @@ struct SignUpView: View {
                         .onSubmit { focus = .mis }
                 } header: {
                     Text("Thông tin của bạn")
+                }
+
+                Section {
+                    if loadingBranches && branches.isEmpty {
+                        HStack { ProgressView(); Text("Đang tải danh sách chi nhánh…").foregroundStyle(.secondary) }
+                    } else if let branchError {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(branchError).font(.footnote).foregroundStyle(Theme.down)
+                            Button("Tải lại") { Task { await loadBranches() } }
+                        }
+                    } else {
+                        Picker("Chi nhánh", selection: $branchID) {
+                            Text("— Chọn chi nhánh —").tag("")
+                            ForEach(branches) { b in Text(b.title).tag(b.id) }
+                        }
+                    }
+                } header: {
+                    Text("Chi nhánh")
+                } footer: {
+                    Text("Tài khoản cùng chi nhánh xem chung số liệu của chi nhánh đó. Không thấy chi nhánh của bạn: liên hệ quản trị viên.")
                 }
 
                 Section {
@@ -136,11 +160,25 @@ struct SignUpView: View {
             }
             .errorAlert($error)
             .interactiveDismissDisabled(busy)
+            .task { await loadBranches() }
+        }
+    }
+
+    private func loadBranches() async {
+        loadingBranches = true
+        branchError = nil
+        defer { loadingBranches = false }
+        do {
+            branches = try await session.signUpBranches()
+            if branches.count == 1 { branchID = branches[0].id }
+            if branches.isEmpty { branchError = "Chưa có chi nhánh nào để chọn. Liên hệ quản trị viên." }
+        } catch {
+            branchError = "Không tải được danh sách chi nhánh (\(error.localizedDescription))."
         }
     }
 
     private var canSubmit: Bool {
-        !busy && agreed && !fullName.isEmpty && !email.isEmpty && !password.isEmpty && password == confirm
+        !busy && agreed && !branchID.isEmpty && !fullName.isEmpty && !email.isEmpty && !password.isEmpty && password == confirm
     }
 
     private func submit() async {
@@ -149,7 +187,7 @@ struct SignUpView: View {
         defer { busy = false }
         do {
             let result = try await session.signUp(email: email, password: password, confirm: confirm,
-                                                  fullName: fullName, miscode: miscode, note: note)
+                                                  fullName: fullName, miscode: miscode, note: note, branchID: branchID)
             let sentTo = TextNorm.trim(email).lowercased()
             switch result {
             case .active:

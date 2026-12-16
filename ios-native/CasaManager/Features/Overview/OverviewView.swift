@@ -5,6 +5,7 @@ import CasaCore
 /// A. TỔNG QUAN CASA
 struct OverviewView: View {
     @Environment(CasaStore.self) private var store
+    @Environment(SessionController.self) private var session
     var onOpenData: () -> Void = {}
     @State private var selected: CustomerSummary?
     @State private var showExport = false
@@ -46,6 +47,11 @@ struct OverviewView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.l) {
                 if r.isDemo { DemoBanner() }
+                if !store.isDemoMode, let b = session.branch {
+                    Label(b.name, systemImage: "building.2")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.brandText)
+                }
                 hero(r)
                 if r.noBase {
                     MessageBox(text: "Kỳ này là kỳ đầu tiên trong lịch sử nên chưa có kỳ trước để tính biến động. Hãy nhập thêm file của ngày trước đó.", kind: .warn)

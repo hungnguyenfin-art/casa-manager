@@ -165,8 +165,10 @@ public final class SupabaseClient: @unchecked Sendable {
 
     /// Mở tài khoản mới (`/auth/v1/signup`). Họ tên / MISCODE / ghi chú đi kèm trong user metadata;
     /// máy chủ (trigger `handle_new_user`) chép sang `account_requests` để ADMIN duyệt.
-    public func signUp(email: String, password: String, fullName: String, miscode: String?, note: String?) async throws -> SignUpOutcome {
+    public func signUp(email: String, password: String, fullName: String, miscode: String?, note: String?,
+                       branchID: String? = nil) async throws -> SignUpOutcome {
         var meta: [String: Any] = ["full_name": fullName]
+        if let branchID, !branchID.isEmpty { meta["branch_id"] = branchID }
         if let miscode, !miscode.isEmpty { meta["miscode"] = miscode }
         if let note, !note.isEmpty { meta["note"] = note }
         var req = URLRequest(url: config.url.appendingPathComponent("auth/v1/signup"))
@@ -325,6 +327,8 @@ public struct AccountRequest: Decodable, Identifiable, Hashable, Sendable {
     public let note: String?
     public let status: String
     public let created_at: String
+    /// Chi nhánh người đăng ký chọn (nil: yêu cầu cũ / chi nhánh không hợp lệ).
+    public var branch_id: String? = nil
     public var id: String { user_id }
     public var isPending: Bool { status == "PENDING" }
     public var statusTitle: String {
@@ -340,15 +344,31 @@ public struct AccountRequest: Decodable, Identifiable, Hashable, Sendable {
 public struct UserProfile: Equatable, Sendable {
     public let role: Role
     public let mis: String?
+    /// Chi nhánh của tài khoản.
+    public var branchID: String? = nil
+    /// Quản trị tổng: xem mọi chi nhánh, tạo chi nhánh, duyệt tài khoản.
+    public var isSuper: Bool = false
+}
+
+/// Chi nhánh (bảng branches).
+public struct Branch: Codable, Identifiable, Hashable, Sendable {
+    public let id: String
+    public var code: String
+    public var name: String
+    public var active: Bool
+    public init(id: String, code: String, name: String, active: Bool = true) {
+        self.id = id; self.code = code; self.name = name; self.active = active
+    }
+    public var title: String { "\(name) (\(code))" }
 }
 
 extension SupabaseClient {
     /// Vai trò & MISCODE của người đang đăng nhập (bảng user_roles).
     public func fetchProfile() async throws -> UserProfile {
-        struct Row: Decodable { let role: String; let miscode: String? }
+        struct Row: Decodable { let role: String; let miscode: String?; let branch_id: String? }
         guard let uid = session?.userID else { throw CasaError.server("Chưa đăng nhập.") }
         let rows = try await select("user_roles", Row.self, query: [
-            URLQueryItem(name: "select", value: "role,miscode"),
+            URLQueryItem(name: "select", value: "role,miscode,branch_id"),
             URLQueryItem(name: "user_id", value: "eq.\(uid)"),
         ])
         guard let r = rows.first, let role = Role(rawValue: r.role) else {
@@ -367,21 +387,81 @@ extension SupabaseClient {
         if role == .staff, (r.miscode ?? "").isEmpty {
             throw CasaError.authRejected("Tài khoản STAFF chưa được gắn MISCODE. Liên hệ quản trị viên.")
         }
-        return UserProfile(role: role, mis: r.miscode)
+        let isSuper = (try? await rpcBool("is_super")) ?? false
+        if !isSuper, (r.branch_id ?? "").isEmpty {
+            throw CasaError.authRejected("Tài khoản chưa được gắn chi nhánh. Liên hệ quản trị viên.")
+        }
+        return UserProfile(role: role, mis: r.miscode, branchID: r.branch_id, isSuper: isSuper)
     }
 
-    // MARK: Duyệt tài khoản mới (ADMIN)
+    /// Gọi hàm SQL trả về true/false.
+    func rpcBool(_ function: String) async throws -> Bool {
+        let data = try await rest("POST", "rpc/" + function, json: [String: Any]())
+        return (try? JSONDecoder().decode(Bool.self, from: data)) ?? false
+    }
+
+    // MARK: Chi nhánh
+
+    /// Chi nhánh đang hoạt động – dùng ở màn đăng ký (chưa đăng nhập, khoá publishable).
+    public func publicBranches() async throws -> [Branch] {
+        var comps = URLComponents(url: config.url.appendingPathComponent("rest/v1/branches"), resolvingAgainstBaseURL: false)!
+        comps.queryItems = [URLQueryItem(name: "select", value: "id,code,name,active"),
+                            URLQueryItem(name: "active", value: "eq.true"),
+                            URLQueryItem(name: "order", value: "name")]
+        var req = URLRequest(url: comps.url!, timeoutInterval: 30)
+        req.setValue(config.anonKey, forHTTPHeaderField: "apikey")
+        req.setValue("Bearer \(config.anonKey)", forHTTPHeaderField: "Authorization")
+        let (data, resp) = try await transport.send(req)
+        guard (200..<300).contains(resp.statusCode) else { throw Self.error(from: data, status: resp.statusCode) }
+        return try JSONDecoder().decode([Branch].self, from: data)
+    }
+
+    /// Mọi chi nhánh người đăng nhập được xem (quản trị tổng: cả chi nhánh đã ẩn).
+    public func branches() async throws -> [Branch] {
+        try await select("branches", Branch.self, query: [
+            URLQueryItem(name: "select", value: "id,code,name,active"),
+            URLQueryItem(name: "order", value: "name"),
+        ])
+    }
+
+    public func createBranch(code: String, name: String) async throws -> Branch {
+        let data = try await rest("POST", "branches", json: ["code": code, "name": name],
+                                  prefer: "return=representation")
+        guard let b = try JSONDecoder().decode([Branch].self, from: data).first else {
+            throw CasaError.server("Không tạo được chi nhánh.")
+        }
+        return b
+    }
+
+    public func updateBranch(_ b: Branch) async throws {
+        try await rest("PATCH", "branches", query: [URLQueryItem(name: "id", value: "eq.\(b.id)")],
+                       json: ["code": b.code, "name": b.name, "active": b.active], prefer: "return=minimal")
+    }
+
+    // MARK: Duyệt tài khoản mới (quản trị tổng)
+
+    /// Danh mục cán bộ đang hoạt động của một chi nhánh (quản trị tổng chọn MISCODE khi duyệt STAFF).
+    public func employees(branchID: String) async throws -> [Employee] {
+        struct Row: Decodable { let miscode: String; let full_name: String }
+        return try await select("employees", Row.self, query: [
+            URLQueryItem(name: "select", value: "miscode,full_name"),
+            URLQueryItem(name: "branch_id", value: "eq.\(branchID)"),
+            URLQueryItem(name: "active", value: "eq.true"),
+            URLQueryItem(name: "order", value: "miscode"),
+        ]).map { Employee(mis: $0.miscode, name: $0.full_name) }
+    }
 
     public func accountRequests() async throws -> [AccountRequest] {
         try await select("account_requests", AccountRequest.self, query: [
-            URLQueryItem(name: "select", value: "user_id,email,full_name,miscode,note,status,created_at"),
+            URLQueryItem(name: "select", value: "user_id,email,full_name,miscode,note,status,created_at,branch_id"),
             URLQueryItem(name: "order", value: "created_at.desc"),
         ])
     }
 
-    public func approveAccount(userID: String, role: Role, miscode: String?) async throws {
+    public func approveAccount(userID: String, role: Role, miscode: String?, branchID: String? = nil) async throws {
         var p: [String: Any] = ["p_user": userID, "p_role": role.rawValue]
         p["p_miscode"] = (miscode?.isEmpty == false) ? miscode! : NSNull()
+        p["p_branch"] = (branchID?.isEmpty == false) ? branchID! : NSNull()
         try await rpc("approve_account", params: p)
     }
 

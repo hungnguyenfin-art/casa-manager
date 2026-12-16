@@ -102,9 +102,16 @@ public final class LocalRepository: CasaRepository, @unchecked Sendable {
 /// Lưu trên Supabase. Quyền xem/ghi do Row Level Security trên máy chủ quyết định.
 public final class SupabaseRepository: CasaRepository, @unchecked Sendable {
     let client: SupabaseClient
+    /// Chi nhánh đang xem: mọi truy vấn và mọi lần ghi đều kèm chi nhánh (máy chủ vẫn kiểm tra quyền bằng RLS).
+    public let branchID: String?
     public static let pageSize = 1000
 
-    public init(client: SupabaseClient) { self.client = client }
+    public init(client: SupabaseClient, branchID: String? = nil) { self.client = client; self.branchID = branchID }
+
+    /// Điều kiện lọc theo chi nhánh cho truy vấn.
+    private var branchFilter: [URLQueryItem] {
+        branchID.map { [URLQueryItem(name: "branch_id", value: "eq.\($0)")] } ?? []
+    }
 
     struct EmployeeRow: Decodable { let miscode: String; let full_name: String; let active: Bool? }
     struct PeriodRow: Decodable {
@@ -146,14 +153,14 @@ public final class SupabaseRepository: CasaRepository, @unchecked Sendable {
         let allEmps = try await client.select("employees", EmployeeRow.self, query: [
             URLQueryItem(name: "select", value: "miscode,full_name,active"),
             URLQueryItem(name: "order", value: "miscode"),
-        ])
+        ] + branchFilter)
         let emps = allEmps.filter { $0.active != false }.map { Employee(mis: $0.miscode, name: $0.full_name) }
         let former = allEmps.filter { $0.active == false }.map { Employee(mis: $0.miscode, name: $0.full_name) }
 
         let pRows = try await client.select("reporting_periods", PeriodRow.self, query: [
             URLQueryItem(name: "select", value: "id,source_file,source_unit,is_demo,has_avg,excluded_rows,imported_at"),
             URLQueryItem(name: "order", value: "id"),
-        ])
+        ] + branchFilter)
         var byPeriod: [String: [CasaRow]] = [:]
         func fetchPage(at offset: Int) async throws -> [RecordRow] {
             try await client.select("casa_records", RecordRow.self, query: [
@@ -161,7 +168,7 @@ public final class SupabaseRepository: CasaRepository, @unchecked Sendable {
                 URLQueryItem(name: "order", value: "id"),
                 URLQueryItem(name: "limit", value: String(Self.pageSize)),
                 URLQueryItem(name: "offset", value: String(offset)),
-            ])
+            ] + branchFilter)
         }
         func appendRecords(_ rows: [RecordRow]) {
             for r in rows {
@@ -202,7 +209,7 @@ public final class SupabaseRepository: CasaRepository, @unchecked Sendable {
             URLQueryItem(name: "select", value: "action,detail,created_at"),
             URLQueryItem(name: "order", value: "created_at.desc"),
             URLQueryItem(name: "limit", value: "500"),
-        ])) ?? []).reversed().map { AuditEntry(t: Self.localTime($0.created_at), role: $0.detail?["role"]?.string ?? "", action: $0.action) }
+        ] + branchFilter)) ?? []).reversed().map { AuditEntry(t: Self.localTime($0.created_at), role: $0.detail?["role"]?.string ?? "", action: $0.action) }
         return RepositorySnapshot(employees: emps, periods: periods, audit: audit, formerEmployees: former)
     }
 
@@ -210,13 +217,13 @@ public final class SupabaseRepository: CasaRepository, @unchecked Sendable {
         if let bad = period.rows.first(where: { !$0.end.isFinite || ($0.avg.map { !$0.isFinite } ?? false) }) {
             throw CasaError.server("Số dư của KH \(bad.cif) không hợp lệ — không nhập.")
         }
-        let payload = Self.encodeImportPayload(period)
+        let payload = Self.encodeImportPayload(period, branchID: branchID)
         try await client.restRaw("POST", "rpc/import_period", jsonBody: payload, timeout: 120)
     }
 
     /// Tự ghi JSON UTF-8 gọn nhẹ: không tạo hàng trăm nghìn NSDictionary cho JSONSerialization,
     /// bỏ các trường chữ rỗng (SQL đã xử lý `nullif(..., '')`) để giảm dung lượng tải lên ~25%.
-    static func encodeImportPayload(_ period: Period) -> Data {
+    static func encodeImportPayload(_ period: Period, branchID: String? = nil) -> Data {
         var bytes: [UInt8] = []
         bytes.reserveCapacity(min(256 + period.rows.count * 96, 32 << 20))
 
@@ -255,6 +262,10 @@ public final class SupabaseRepository: CasaRepository, @unchecked Sendable {
 
         appendASCII("{\"p\":{\"id\":")
         appendString(period.id)
+        if let branchID, !branchID.isEmpty {
+            appendASCII(",\"branch_id\":")
+            appendString(branchID)
+        }
         appendASCII(",\"unit\":")
         appendString(period.unit.rawValue)
         appendASCII(",\"file\":")
@@ -288,28 +299,33 @@ public final class SupabaseRepository: CasaRepository, @unchecked Sendable {
     }
 
     public func deletePeriod(_ id: String) async throws {
-        try await client.rest("DELETE", "reporting_periods", query: [URLQueryItem(name: "id", value: "eq.\(id)")],
+        try await client.rest("DELETE", "reporting_periods", query: [URLQueryItem(name: "id", value: "eq.\(id)")] + branchFilter,
                               prefer: "return=minimal")
     }
 
     public func saveEmployees(_ list: [Employee], previous: [Employee]) async throws {
         if !list.isEmpty {
             try await client.rest("POST", "employees", query: [URLQueryItem(name: "on_conflict", value: "miscode")],
-                                  json: list.map { ["miscode": $0.mis, "full_name": $0.name, "active": true] },
+                                  json: list.map { e -> [String: Any] in
+                                      var row: [String: Any] = ["miscode": e.mis, "full_name": e.name, "active": true]
+                                      if let branchID { row["branch_id"] = branchID }
+                                      return row
+                                  },
                                   prefer: "resolution=merge-duplicates,return=minimal")
         }
         // Cán bộ bị xoá khỏi danh mục: đánh dấu ngừng hoạt động để không mất dữ liệu đã nhập.
         let removed = Set(previous.map(\.mis)).subtracting(list.map(\.mis))
         if !removed.isEmpty {
             try await client.rest("PATCH", "employees",
-                                  query: [URLQueryItem(name: "miscode", value: "in.(\(removed.sorted().joined(separator: ",")))")],
+                                  query: [URLQueryItem(name: "miscode", value: "in.(\(removed.sorted().joined(separator: ",")))")] + branchFilter,
                                   json: ["active": false], prefer: "return=minimal")
         }
     }
 
     public func appendAudit(_ entry: AuditEntry) async throws {
-        try await client.rest("POST", "audit_logs", json: ["action": entry.action, "detail": ["role": entry.role]],
-                              prefer: "return=minimal")
+        var row: [String: Any] = ["action": entry.action, "detail": ["role": entry.role]]
+        if let branchID { row["branch_id"] = branchID }
+        try await client.rest("POST", "audit_logs", json: row, prefer: "return=minimal")
     }
 
     /// "2026-12-10T08:05:09.123+00:00" → giờ máy dạng Việt Nam.
