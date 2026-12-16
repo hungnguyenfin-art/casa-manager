@@ -24,7 +24,7 @@ final class AppLayerTests: XCTestCase {
     }
 
     func testPosterRendersFullSizePNG() throws {
-        let renderer = ImageRenderer(content: PosterView(report: demoReport, title: "Toàn chi nhánh", name: name)
+        let renderer = ImageRenderer(content: PosterView(report: demoReport, title: "Toàn chi nhánh", name: name, isBranch: true)
             .frame(width: PosterView.size.width, height: PosterView.size.height))
         renderer.scale = 1
         let image = try XCTUnwrap(renderer.uiImage)

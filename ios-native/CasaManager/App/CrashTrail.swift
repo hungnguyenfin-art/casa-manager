@@ -32,8 +32,12 @@ enum CrashTrail {
         #endif
     }
 
+    /// Tăng mỗi lần `mark`: lệnh xoá hẹn giờ chỉ xoá khi chưa có bước mới (mở lại màn nhập ngay không bị mất dấu).
+    nonisolated(unsafe) private(set) static var generation = 0
+
     /// Đánh dấu bước hiện tại (ghi đè bước trước).
     static func mark(_ step: String) {
+        generation &+= 1
         let e = Entry(step: step, at: Date(), freeMemoryMB: freeMemoryMB, exception: nil)
         #if canImport(os)
         log.info("\(step, privacy: .public) – còn \(e.freeMemoryMB) MB")
@@ -43,6 +47,15 @@ enum CrashTrail {
 
     /// Hoàn tất / huỷ: không còn bước dở dang.
     static func clear() { try? FileManager.default.removeItem(at: url) }
+
+    /// Xoá sau `delay` giây nếu từ giờ tới lúc đó không có bước mới nào được ghi.
+    @MainActor static func clearLater(seconds delay: Double) {
+        let g = generation
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(delay))
+            if generation == g { clear() }
+        }
+    }
 
     /// Bước dở dang của lần chạy trước (nếu có) – đọc rồi xoá.
     static func takeUnfinished() -> Entry? {

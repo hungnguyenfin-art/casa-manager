@@ -304,9 +304,13 @@ public final class SupabaseRepository: CasaRepository, @unchecked Sendable {
     }
 
     public func saveEmployees(_ list: [Employee], previous: [Employee]) async throws {
-        if !list.isEmpty {
-            try await client.rest("POST", "employees", query: [URLQueryItem(name: "on_conflict", value: "miscode")],
-                                  json: list.map { e -> [String: Any] in
+        // Chỉ gửi cán bộ mới thêm hoặc đổi tên (không ghi đè lại cả danh mục); khoá là (chi nhánh, MISCODE) – migration 009.
+        let before = Dictionary(previous.map { ($0.mis, $0.name) }, uniquingKeysWith: { a, _ in a })
+        let changed = list.filter { before[$0.mis] != $0.name }
+        if !changed.isEmpty {
+            try await client.rest("POST", "employees",
+                                  query: [URLQueryItem(name: "on_conflict", value: branchID == nil ? "miscode" : "branch_id,miscode")],
+                                  json: changed.map { e -> [String: Any] in
                                       var row: [String: Any] = ["miscode": e.mis, "full_name": e.name, "active": true]
                                       if let branchID { row["branch_id"] = branchID }
                                       return row

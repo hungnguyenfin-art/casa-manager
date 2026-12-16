@@ -121,7 +121,7 @@ struct LoginView: View {
             .buttonStyle(.bordered)
             .controlSize(.large)
             .disabled(busy)
-            Text("Tài khoản mới cần quản trị viên chi nhánh duyệt và cấp quyền trước khi xem được số liệu.")
+            Text("Tài khoản mới cần quản trị tổng duyệt và cấp quyền trước khi xem được số liệu.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

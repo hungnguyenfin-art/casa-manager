@@ -23,7 +23,7 @@ struct StaffListView: View {
     private func list(_ r: CasaReport) -> some View {
         let byMis = Dictionary(uniqueKeysWithValues: r.staff.map { ($0.mis, $0) })
         let q = TextNorm.norm(search)
-        let emps = store.visibleEmployees
+        let emps = store.staffChoices(periodID: r.periodID)
             .filter { q.isEmpty || TextNorm.norm($0.name + $0.mis).contains(q) }
             .stableSorted { (byMis[$0.mis]?.end ?? -1) > (byMis[$1.mis]?.end ?? -1) }
         return List {
@@ -34,7 +34,7 @@ struct StaffListView: View {
                         let s = byMis[e.mis]
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(e.name).font(.subheadline.weight(.semibold))
+                                Text(e.name + (store.isFormer(e.mis) ? " (đã nghỉ)" : "")).font(.subheadline.weight(.semibold))
                                 Text("\(e.mis) · \(s?.customerCount ?? 0) KH").font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()

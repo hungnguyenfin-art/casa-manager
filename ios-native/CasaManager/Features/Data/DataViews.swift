@@ -72,7 +72,9 @@ struct DataView: View {
                 if store.isDemoMode {
                     Button { confirmDemo = true } label: { Label("Nạp dữ liệu DEMO (2 kỳ)", systemImage: "wand.and.stars") }
                 }
-                Button { shareSample() } label: { Label("Tải file mẫu DEMO (.xlsx)", systemImage: "doc.badge.arrow.up") }
+                if store.isDemoMode {
+                    Button { shareSample() } label: { Label("Tải file mẫu DEMO (.xlsx)", systemImage: "doc.badge.arrow.up") }
+                }
                 Button { Task { await backup() } } label: { Label("Sao lưu (.json)", systemImage: "externaldrive.badge.checkmark") }
                 Button { showRestorePicker = true } label: { Label("Khôi phục từ sao lưu", systemImage: "arrow.counterclockwise") }
             }
@@ -161,7 +163,7 @@ struct ImportFlowView: View {
 
     private static let fileTypes: [UTType] = {
         var t: [UTType] = [.commaSeparatedText, .plainText, .spreadsheet]
-        if let xlsx = UTType(filenameExtension: "xlsx") { t.append(xlsx) }
+        for ext in ["xlsx", "xlsm"] { if let u = UTType(filenameExtension: ext) { t.append(u) } }
         return t
     }()
 
@@ -195,7 +197,7 @@ struct ImportFlowView: View {
             .interactiveDismissDisabled(importing || model.isReading || model.isValidating)
             .onDisappear {
                 // Đóng màn nhập: chờ màn báo cáo vẽ xong rồi mới xoá dấu (crash lúc vẽ báo cáo vẫn được ghi lại).
-                Task { try? await Task.sleep(for: .seconds(3)); CrashTrail.clear() }
+                CrashTrail.clearLater(seconds: 3)
             }
         }
     }
@@ -215,7 +217,7 @@ struct ImportFlowView: View {
     private var stepHeader: some View {
         Section {
             HStack(spacing: Theme.Space.s) {
-                stepChip("1. Kỳ & file", .choose)
+                stepChip("1. Chọn file", .choose)
                 stepChip("2. Ghép cột", .mapping)
                 stepChip("3. Kiểm tra", .preview)
             }
@@ -358,7 +360,11 @@ struct ImportFlowView: View {
                 LabeledContent("Lỗi (loại bỏ)") { Text(Fmt.int(r.stats.err)).foregroundStyle(Theme.down) }
                 LabeledContent("Trùng (không cộng)") { Text(Fmt.int(r.stats.dup)).foregroundStyle(Theme.down) }
                 LabeledContent("GL khác 421100000", value: Fmt.int(r.stats.skip))
-                if r.stats.err > 0 {
+                if r.rows.isEmpty {
+                    MessageBox(text: r.stats.skip > 0 && r.stats.err == 0
+                               ? "Không có dòng nào thuộc GL 421100000 (tài khoản thanh toán) – có \(Fmt.int(r.stats.skip)) dòng GL khác. Kiểm tra lại file hoặc cột GL ở bước 2."
+                               : "Không có dòng hợp lệ để nhập. Kiểm tra lại file và cách ghép cột ở bước 2.", kind: .error)
+                } else if r.stats.err > 0 {
                     MessageBox(text: "Có \(r.stats.err) dòng không hợp lệ (MISCODE không có trong danh mục, thiếu CIF hoặc số tiền không đọc được). Các dòng này sẽ không được nhập.", kind: .error)
                 } else {
                     MessageBox(text: "Không có dòng lỗi. Số liệu được giữ nguyên như file nguồn.", kind: .ok)

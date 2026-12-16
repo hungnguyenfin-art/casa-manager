@@ -54,6 +54,23 @@ public final class CasaStore {
 
     public func period(_ id: String) -> Period? { periods.first { $0.id == id } }
 
+    /// MISCODE thuộc cán bộ đã ngừng hoạt động.
+    public func isFormer(_ mis: String) -> Bool {
+        !employees.contains { $0.mis == mis } && formerEmployees.contains { $0.mis == mis }
+    }
+
+    /// Cán bộ để chọn ở danh sách/xuất báo cáo: đang hoạt động + đã nghỉ nhưng có số liệu trong kỳ đang xem.
+    public func staffChoices(periodID: String? = nil) -> [Employee] {
+        var list = visibleEmployees
+        guard viewScopeMis == nil, let r = report(periodID: periodID) else { return list }
+        var known = Set(list.map(\.mis))
+        for s in r.staff where !known.contains(s.mis) {
+            list.append(formerEmployees.first { $0.mis == s.mis } ?? Employee(mis: s.mis, name: s.mis))
+            known.insert(s.mis)
+        }
+        return list
+    }
+
     /// Mốc so sánh của một tháng: bản mới nhất của tháng trước gần nhất.
     public func previous(ofMonth m: String) -> Period? { PeriodID.base(forMonth: m, of: periods) }
 
@@ -180,6 +197,8 @@ public final class CasaStore {
         if let i = list.firstIndex(where: { $0.mis == mis }) { list[i].name = name } else { list.append(Employee(mis: mis, name: name)) }
         try await repo.saveEmployees(list, previous: previous)
         employees = list
+        formerEmployees.removeAll { $0.mis == mis }
+        cache = [:]
         await log("Cập nhật danh mục chuyên viên: \(mis)")
     }
 
@@ -189,6 +208,11 @@ public final class CasaStore {
         let list = employees.filter { $0.mis != mis }
         try await repo.saveEmployees(list, previous: previous)
         employees = list
+        // Giữ họ tên cho báo cáo các kỳ cũ ngay, không phải đợi tải lại.
+        if let gone = previous.first(where: { $0.mis == mis }), !formerEmployees.contains(where: { $0.mis == mis }) {
+            formerEmployees.append(gone)
+        }
+        cache = [:]
         await log("Xoá khỏi danh mục: \(mis)")
     }
 

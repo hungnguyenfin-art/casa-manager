@@ -885,6 +885,32 @@ revoke all on function public.approve_account(uuid, app_role, text, uuid) from p
 revoke all on function public.reject_account(uuid) from public, anon;
 grant execute on function public.approve_account(uuid, app_role, text, uuid) to authenticated;
 grant execute on function public.reject_account(uuid) to authenticated;
+
+-- ===================== migrations/009_employees_per_branch.sql =====================
+-- CASA Manager – Danh mục cán bộ theo chi nhánh + nới thời gian chờ khi nhập file lớn.
+--
+-- • Trước đây MISCODE là khoá chính toàn hệ thống: cán bộ chuyển từ chi nhánh này sang chi nhánh khác không thêm được
+--   (hoặc bị chuyển hẳn chi nhánh, làm báo cáo cũ của chi nhánh cũ mất họ tên). Nay khoá là (chi nhánh, MISCODE):
+--   cùng một MISCODE có thể có ở nhiều chi nhánh, mỗi chi nhánh giữ bản ghi riêng.
+-- • Dòng CASA và tài khoản STAFF phải gắn MISCODE có trong danh mục của ĐÚNG chi nhánh đó.
+-- • Người dùng đăng nhập: thời gian chờ mỗi lệnh 8 giây → 60 giây (file 100.000+ dòng mất ~4–5 giây, dễ vượt khi máy chủ bận).
+-- App bản cũ (gửi on_conflict=miscode khi sửa danh mục cán bộ) cần cập nhật bản mới để sửa danh mục.
+
+alter table public.casa_records drop constraint if exists casa_records_miscode_fkey;
+alter table public.user_roles   drop constraint if exists user_roles_miscode_fkey;
+alter table public.employees    drop constraint if exists employees_pkey;
+alter table public.employees    add primary key (branch_id, miscode);
+
+alter table public.casa_records drop constraint if exists casa_records_employee_fkey;
+alter table public.casa_records add constraint casa_records_employee_fkey
+  foreign key (branch_id, miscode) references public.employees (branch_id, miscode);
+alter table public.user_roles drop constraint if exists user_roles_employee_fkey;
+alter table public.user_roles add constraint user_roles_employee_fkey
+  foreign key (branch_id, miscode) references public.employees (branch_id, miscode);
+
+alter role authenticated set statement_timeout = '60s';
+notify pgrst, 'reload config';
+notify pgrst, 'reload schema';
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
@@ -1162,7 +1188,7 @@ function DataManager({emps,periods,onImport,onDelete,onDemo,onBackup,onRestore,t
  ${stage===0&&html`<div className=${"drop"+(over?" over":"")} onDragOver=${e=>{e.preventDefault();setOver(true)}} onDragLeave=${()=>setOver(false)} onDrop=${e=>{e.preventDefault();setOver(false);load(e.dataTransfer.files[0])}}>
   <b>Kéo thả file Excel/CSV vào đây</b><span className="mute">Cột bắt buộc: AC1_SEGMT (MISCODE cán bộ), Mã KH (CIF), GL, Số tiền nguyên tệ; ngày báo cáo theo câu “Đến ngày …” trong file</span>
   <button className="btn" disabled=${busy} onClick=${()=>fileRef.current.click()}>${busy?html`<span className="spin"></span> Đang đọc file…`:"Chọn file"}</button>
-  <input ref=${fileRef} type="file" accept=".xlsx,.xls,.csv" hidden onChange=${e=>load(e.target.files[0])}/></div>`}
+  <input ref=${fileRef} type="file" accept=".xlsx,.xlsm,.xls,.csv,.txt" hidden onChange=${e=>load(e.target.files[0])}/></div>`}
  ${stage===1&&html`<div style=${{display:"grid",gap:12}}><p className="mute" style=${{margin:0}}>File <b>${fname}</b>. Kiểm tra lại cột được tự nhận diện; cột bắt buộc có dấu *.</p>
   <div className="row">${wb.SheetNames.length>1&&html`<label>Trang tính<select value=${sheet} onChange=${e=>pickSheet(wb,e.target.value)}>${wb.SheetNames.map(s=>html`<option key=${s}>${s}</option>`)}</select></label>`}
   <label>Dòng tiêu đề<select value=${hi} onChange=${e=>{const h=+e.target.value;setHi(h);setMap(guessMap(aoa[h]||[]))}}>${aoa.slice(0,15).map((r,i)=>html`<option key=${i} value=${i}>Dòng ${i+1}: ${r.filter(Boolean).slice(0,3).join(" | ").slice(0,50)}</option>`)}</select></label></div>
@@ -1239,9 +1265,9 @@ function Exporter({periods,curId,emps,name,toast,log}){
  if(!P)return html`<${Empty}>Chưa có dữ liệu để xuất báo cáo.<//>`;
  const title=scope==="all"?"Toàn chi nhánh":name(scope);const tag=(scope==="all"?"ChiNhanh":scope)+"_"+pid+(P.isDemo?"_DEMO":"");
  const run=async(k,fn)=>{setBusy(k);try{await fn();toast("Đã tạo file.");log(`Xuất ${k} ${title} ${plabel(pid)}`)}catch(e){toast(e.message,1)}finally{setBusy("")}};
- const xlsx=()=>run("Excel",async()=>{const wb=XLSX.utils.book_new();const num=ws=>{for(const k in ws){if(k[0]!=="!"&&typeof ws[k].v==="number"&&!Number.isInteger(ws[k].v))ws[k].z="#,##0.00"}return ws};const r2=v=>Number.isFinite(v)?Math.round(v*100)/100:null;/* chưa có kỳ trước: để trống ô như bản iOS */
+ const xlsx=()=>run("Excel",async()=>{const wb=XLSX.utils.book_new();const num=ws=>{for(const k in ws){if(k[0]!=="!"&&typeof ws[k].v==="number")ws[k].z="#,##0.00"}return ws};/* mọi số tiền (cả số tròn) định dạng #,##0.00; số khách hàng định dạng số nguyên */const r2=v=>Number.isFinite(v)?Math.round(v*100)/100:null;/* chưa có kỳ trước: để trống ô như bản iOS */
   const head=[["TPBANK CASA MANAGER"+(P.isDemo?" — DỮ LIỆU DEMO, KHÔNG DÙNG LÀM SỐ LIỆU THẬT":"")],["Phạm vi",title],["Kỳ",plabel(pid)+" — số liệu "+(P.id.length>7?"ngày "+dlabel(P.id):"cả tháng")],["Đơn vị","triệu đồng"],[]];
-  XLSX.utils.book_append_sheet(wb,num(XLSX.utils.aoa_to_sheet([...head,["Chỉ tiêu","Giá trị"],["Số khách hàng",calc.tot.n],[BL,r2(calc.tot.avg)],["CASA cuối kỳ",r2(calc.tot.end)],["Chênh lệch CK - "+BS,r2(calc.tot.diff)],["Tỷ lệ tăng trưởng (%)",r2(calc.tot.g*100)]])),"Tổng hợp");
+  const ws0=num(XLSX.utils.aoa_to_sheet([...head,["Chỉ tiêu","Giá trị"],["Số khách hàng",calc.tot.n],[BL,r2(calc.tot.avg)],["CASA cuối kỳ",r2(calc.tot.end)],["Chênh lệch CK - "+BS,r2(calc.tot.diff)],["Tỷ lệ tăng trưởng (%)",r2(calc.tot.g*100)]]));{const k=XLSX.utils.encode_cell({r:head.length+1,c:1});if(ws0[k])ws0[k].z="#,##0"}XLSX.utils.book_append_sheet(wb,ws0,"Tổng hợp");
   {const hdr=["MISCODE","Cán bộ bán hàng","CASA CK (triệu đồng)","Top 10 KH có số dư lớn nhất (tỷ đồng)"];
   const out=[...calc.staff].sort((a,b)=>b.end-a.end).map(s=>{const top=calc.customers.filter(c=>c.mis===s.mis&&!c.lost&&c.end>0).sort((a,b)=>b.end-a.end).slice(0,10);
    return [s.mis,name(s.mis),r2(s.end),top.map(c=>`${c.name||c.cif} (${fm(c.end/1000)})`).join("; ")||"(không có khách hàng)"]});
@@ -1293,7 +1319,7 @@ function Settings({emps,setEmps,audit,toast,ask}){
  <div className="row" style=${{marginTop:12}}><label>MISCODE<input type="text" value=${mis} onInput=${e=>setMis(e.target.value)} placeholder="D12345678"/></label><label>Họ tên<input type="text" value=${nm} onInput=${e=>setNm(e.target.value)}/></label><button className="btn" onClick=${add}>Thêm / cập nhật</button></div></div>
  <div className="card"><header><h2>Nhật ký thao tác</h2><span className="mute">AuditLogs (cục bộ)</span></header>${audit.length?html`<div className="scroll" style=${{maxHeight:300,overflowY:"auto"}}><table><tbody>${[...audit].reverse().slice(0,100).map((a,i)=>html`<tr key=${i}><td style=${{whiteSpace:"nowrap"}}>${a.t}</td><td><span className="chip">${a.role}</span></td><td>${a.action}</td></tr>`)}</tbody></table></div>`:html`<p className="mute">Chưa có thao tác.</p>`}</div>
  <div className="card"><header><h2>Hướng dẫn cấu hình Supabase</h2><button className="btn ghost" onClick=${copy}>Sao chép SQL</button></header>
- <ol style=${{paddingLeft:20,margin:"0 0 12px"}}><li>Tạo project tại supabase.com (chọn region Singapore cho độ trễ thấp).</li><li>Vào SQL Editor, dán và chạy toàn bộ đoạn SQL bên dưới: tạo 6 bảng (đã gồm migrations 002–006), hàm phân quyền và chính sách RLS.</li><li>Authentication → tắt đăng ký công khai (Disable signups); ADMIN tạo tài khoản cho từng người.</li><li>Thêm vai trò vào bảng <code>user_roles</code>: ADMIN, MANAGER, hoặc STAFF kèm MISCODE.</li><li>Lấy Project URL và khoá <b>publishable/anon</b> (Settings → API) để cấu hình ứng dụng. Không bao giờ đưa khoá <code>service_role</code> hay mật khẩu vào mã nguồn.</li><li>Kiểm thử: đăng nhập bằng tài khoản STAFF và xác nhận chỉ thấy khách hàng có MISCODE của mình.</li></ol>
+ <ol style=${{paddingLeft:20,margin:"0 0 12px"}}><li>Tạo project tại supabase.com (chọn region Singapore cho độ trễ thấp).</li><li>Vào SQL Editor, dán và chạy toàn bộ đoạn SQL bên dưới: tạo các bảng (đã gồm migrations 002–009: bản theo ngày, mở tài khoản, nhiều chi nhánh), hàm phân quyền và chính sách RLS.</li><li>Gán quản trị tổng: thêm tài khoản của mình vào bảng <code>platform_admins</code> (SQL Editor). Quản trị tổng tạo chi nhánh và duyệt tài khoản trong app iPhone.</li><li>Người dùng tự mở tài khoản trong app (chọn chi nhánh); chưa có quyền gì tới khi quản trị tổng duyệt và gán vai trò ADMIN, MANAGER, hoặc STAFF kèm MISCODE.</li><li>Lấy Project URL và khoá <b>publishable/anon</b> (Settings → API) để cấu hình ứng dụng. Không bao giờ đưa khoá <code>service_role</code> hay mật khẩu vào mã nguồn.</li><li>Kiểm thử: đăng nhập bằng tài khoản STAFF và xác nhận chỉ thấy khách hàng có MISCODE của mình.</li></ol>
  <pre>${SQL}</pre></div>`}
 
 /* ============ ỨNG DỤNG CHÍNH ============ */

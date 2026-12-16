@@ -70,7 +70,9 @@ struct ExportView: View {
                     }
                     Picker("Phạm vi", selection: $scope) {
                         Text("Toàn chi nhánh").tag(ReportScope.branch)
-                        ForEach(store.employees) { Text($0.name).tag(ReportScope.staff($0.mis)) }
+                        ForEach(store.staffChoices(periodID: periodID)) { e in
+                            Text(e.name + (store.isFormer(e.mis) ? " (đã nghỉ)" : "")).tag(ReportScope.staff(e.mis))
+                        }
                     }
                     if store.latest(inMonth: periodID)?.isDemo == true {
                         MessageBox(text: "Kỳ này là dữ liệu DEMO — mọi file xuất ra đều đóng dấu DEMO.", kind: .warn)
@@ -85,7 +87,7 @@ struct ExportView: View {
                 }
                 if let r = report {
                     Section("Xem trước poster") {
-                        PosterView(report: r, title: scopeTitle, name: store.name)
+                        PosterView(report: r, title: scopeTitle, name: store.name, isBranch: scope == .branch)
                             .frame(width: PosterView.size.width, height: PosterView.size.height)
                             .scaleEffect(0.28, anchor: .topLeading)
                             .frame(width: PosterView.size.width * 0.28, height: PosterView.size.height * 0.28, alignment: .topLeading)
@@ -155,7 +157,7 @@ struct ExportView: View {
 
     private func makePoster() throws -> SharedFile {
         guard let r = report else { throw CasaError.server("Chưa có dữ liệu.") }
-        let renderer = ImageRenderer(content: PosterView(report: r, title: scopeTitle, name: store.name)
+        let renderer = ImageRenderer(content: PosterView(report: r, title: scopeTitle, name: store.name, isBranch: scope == .branch)
             .frame(width: PosterView.size.width, height: PosterView.size.height)
             .environment(\.colorScheme, .light))
         renderer.scale = 1
@@ -177,7 +179,7 @@ struct PosterView: View {
     private let up = Color(hex: 0x15803D)
     private let down = Color(hex: 0xDC2626)
 
-    private var isBranch: Bool { title == "Toàn chi nhánh" }
+    let isBranch: Bool
 
     var body: some View {
         let t = report.totals
@@ -292,18 +294,18 @@ struct PDFReportBuilder {
             let baseCol = report.hasAvg ? "BQ" : "Kỳ trước"
             if isBranch {
                 w.table("Xếp hạng chuyên viên", headers: ["#", "Chuyên viên", "KH", baseCol, "CK", "Chênh lệch"],
-                        widths: [0.06, 0.36, 0.08, 0.17, 0.17, 0.16],
+                        widths: [0.06, 0.36, 0.08, 0.17, 0.17, 0.16], numeric: [2, 3, 4, 5],
                         rows: Calculator.ranking(report.staff).enumerated().map { i, s in
                             ([String(i + 1), name(s.mis), String(s.customerCount), Fmt.money(s.base), Fmt.money(s.end), Fmt.signed(s.diff)], s.diff)
                         })
             }
             w.table("Top 10 khách hàng biến động", headers: ["#", "Khách hàng", "CIF", baseCol, "CK", "Biến động"],
-                    widths: [0.06, 0.32, 0.14, 0.16, 0.16, 0.16],
+                    widths: [0.06, 0.32, 0.14, 0.16, 0.16, 0.16], numeric: [3, 4, 5],
                     rows: Calculator.topMovers(report.customers).enumerated().map { i, c in
                         ([String(i + 1), c.name, c.cif, Fmt.money(c.base), Fmt.money(c.end), Fmt.signed(c.diff)], c.diff)
                     })
             w.table("Top 10 khách hàng có số dư lớn nhất", headers: ["#", "Khách hàng", "CIF", "Chuyên viên", "CK"],
-                    widths: [0.06, 0.34, 0.16, 0.26, 0.18],
+                    widths: [0.06, 0.34, 0.16, 0.26, 0.18], numeric: [4],
                     rows: Calculator.topBalances(report.customers).enumerated().map { i, c in
                         ([String(i + 1), c.name, c.cif, Fmt.shortName(name(c.mis)), Fmt.money(c.end)], 0)
                     })
@@ -386,24 +388,8 @@ private final class PDFWriter {
         y += rows * 52 + 8
     }
 
-    /// Cột số (căn phải): mọi ô có chữ đều là số / phần trăm / "—". Cột chữ (tên, CIF, chuyên viên) căn trái.
-    static func numericColumns(_ rows: [[String]], count: Int) -> Set<Int> {
-        Set((1..<max(count, 1)).filter { i in
-            let cells = rows.compactMap { i < $0.count ? $0[i] : nil }.filter { !$0.isEmpty }
-            return !cells.isEmpty && cells.allSatisfy(isNumberText)
-        })
-    }
-
-    static func isNumberText(_ s: String) -> Bool {
-        if s == "—" { return true }
-        var t = Substring(s)
-        if t.first == "+" || t.first == "-" { t = t.dropFirst() }
-        if t.last == "%" { t = t.dropLast() }
-        return !t.isEmpty && t.allSatisfy { $0.isASCII && ($0.isNumber || $0 == "." || $0 == ",") }
-    }
-
-    func table(_ heading: String, headers: [String], widths: [CGFloat], rows: [([String], Double)]) {
-        let numeric = Self.numericColumns(rows.map(\.0), count: headers.count)
+    /// `numeric`: chỉ số cột căn phải, ghi rõ cho từng bảng (CIF toàn chữ số vẫn căn trái).
+    func table(_ heading: String, headers: [String], widths: [CGFloat], numeric: Set<Int>, rows: [([String], Double)]) {
         let rowH: CGFloat = 18
         ensure(40 + rowH * 2)
         draw(heading, x: margin, y: y, size: 12, bold: true, color: brand)

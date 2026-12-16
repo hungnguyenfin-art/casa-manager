@@ -151,7 +151,13 @@ private struct ApproveSheet: View {
             .navigationTitle("Duyệt tài khoản")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Đóng") { dismiss() } } }
-            .onAppear {
+            .task {
+                // Tài khoản đã duyệt: điền sẵn vai trò, chi nhánh, MISCODE đang có thay vì mặc định STAFF.
+                if !request.isPending, let g = try? await session.grantedRole(of: request) {
+                    role = g.role
+                    miscode = g.miscode ?? ""
+                    if let b = g.branch_id { branchID = b }
+                }
                 if branchID.isEmpty { branchID = request.branch_id ?? "" }
             }
             .task(id: branchID) { await loadEmployees() }

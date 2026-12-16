@@ -458,6 +458,20 @@ extension SupabaseClient {
         ])
     }
 
+    /// Quyền hiện tại của một tài khoản (quản trị tổng đọc được mọi dòng `user_roles`); nil nếu chưa được cấp.
+    public struct GrantedRole: Decodable, Sendable {
+        public let role: Role
+        public let miscode: String?
+        public let branch_id: String?
+    }
+
+    public func grantedRole(userID: String) async throws -> GrantedRole? {
+        try await select("user_roles", GrantedRole.self, query: [
+            URLQueryItem(name: "select", value: "role,miscode,branch_id"),
+            URLQueryItem(name: "user_id", value: "eq.\(userID)"),
+        ]).first
+    }
+
     public func approveAccount(userID: String, role: Role, miscode: String?, branchID: String? = nil) async throws {
         var p: [String: Any] = ["p_user": userID, "p_role": role.rawValue]
         p["p_miscode"] = (miscode?.isEmpty == false) ? miscode! : NSNull()

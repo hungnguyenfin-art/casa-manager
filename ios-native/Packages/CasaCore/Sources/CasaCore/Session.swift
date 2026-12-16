@@ -130,13 +130,26 @@ public final class SessionController {
         if role == .staff, (miscode ?? "").isEmpty { throw CasaError.server("STAFF phải gắn MISCODE.") }
         try await client.approveAccount(userID: r.user_id, role: role, miscode: miscode, branchID: branchID)
         let bn = branches.first { $0.id == branchID }?.name ?? ""
-        await store?.log("Duyệt tài khoản \(r.email) – \(role.rawValue)\(bn.isEmpty ? "" : " – \(bn)")")
+        await superLog("Duyệt tài khoản \(r.email) – \(role.rawValue)\(bn.isEmpty ? "" : " – \(bn)")", branchID: branchID)
+    }
+
+    /// Quyền đang có của tài khoản đã duyệt (điền sẵn khi cập nhật quyền).
+    public func grantedRole(of r: AccountRequest) async throws -> SupabaseClient.GrantedRole? {
+        try await requireSuper("xem quyền tài khoản").grantedRole(userID: r.user_id)
     }
 
     public func rejectAccount(_ r: AccountRequest) async throws {
         let client = try requireSuper("từ chối tài khoản")
         try await client.rejectAccount(userID: r.user_id)
-        await store?.log("Từ chối tài khoản \(r.email)")
+        await superLog("Từ chối tài khoản \(r.email)", branchID: r.branch_id)
+    }
+
+    /// Nhật ký thao tác của quản trị tổng ghi vào chi nhánh được tác động (không phải chi nhánh đang mở).
+    private func superLog(_ action: String, branchID target: String?) async {
+        guard let store else { return }
+        guard let target, target != branch?.id, let client else { await store.log(action); return }
+        try? await SupabaseRepository(client: client, branchID: target)
+            .appendAudit(AuditEntry(t: Clock.nowString(), role: store.role.rawValue, action: action))
     }
 
     // MARK: Chi nhánh (quản trị tổng)
@@ -153,7 +166,7 @@ public final class SessionController {
         let (code, name) = try Self.validateBranch(code: rawCode, name: rawName)
         let b = try await client.createBranch(code: code, name: name)
         branches = try await client.branches()
-        await store?.log("Tạo chi nhánh \(b.title)")
+        await superLog("Tạo chi nhánh \(b.title)", branchID: b.id)
     }
 
     public func updateBranch(_ b: Branch) async throws {
@@ -163,7 +176,7 @@ public final class SessionController {
         try await client.updateBranch(nb)
         branches = try await client.branches()
         if branch?.id == nb.id { branch = nb }
-        await store?.log("Sửa chi nhánh \(nb.title)\(nb.active ? "" : " (ẩn)")")
+        await superLog("Sửa chi nhánh \(nb.title)\(nb.active ? "" : " (ẩn)")", branchID: nb.id)
     }
 
     /// Mã: chữ in hoa, số, "-" hoặc "_" (tối đa 20); tên 2–120 ký tự.
@@ -212,6 +225,7 @@ public final class SessionController {
         try await store.reload()
         if store.periods.isEmpty { try await store.loadDemo() }
         email = nil
+        branch = nil; branches = []; isSuper = false
         state = .active(store)
     }
 

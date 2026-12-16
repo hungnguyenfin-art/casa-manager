@@ -9,3 +9,4 @@
 | 05 | [Sửa crash tải file Excel + Mở tài khoản mới](05-mo-tai-khoan-va-crash.md) | Yêu cầu 12/12 | Xong iOS + web + Supabase; chờ CI build |
 | 06 | [App iPhone bị đóng khi nhập dữ liệu](06-crash-tren-iphone.md) | Báo lỗi 13/12 | Sửa bộ nhớ đọc Excel (1,3 GB → 289 MB) + ghi dấu bước khi bị đóng; chờ thử trên iPhone |
 | 07 | [Nhiều chi nhánh](07-chi-nhanh.md) | Yêu cầu 16/12 | Xong; migration 008 đã áp dụng Supabase 16/12 |
+| 08 | [Sửa lỗi theo rà soát 16/12](08-sua-loi-de-xuat-16-12.md) | Bản rà soát 16/12 mục 2 | Code + test xong; chờ áp dụng migration 009 |

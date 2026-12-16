@@ -18,7 +18,8 @@ struct OverviewView: View {
                 VStack(spacing: Theme.Space.l) {
                     EmptyState(title: "Chưa có kỳ báo cáo",
                                message: store.role.canManageData
-                                   ? "Vào tab Dữ liệu để nhập file Excel/CSV hoặc nạp dữ liệu DEMO."
+                                   ? (store.isDemoMode ? "Vào tab Dữ liệu để nhập file Excel/CSV hoặc nạp dữ liệu DEMO."
+                                                       : "Vào tab Dữ liệu để nhập file Excel/CSV.")
                                    : "Liên hệ quản trị viên để nhập dữ liệu.",
                                systemImage: "chart.bar")
                     if store.role.canManageData {

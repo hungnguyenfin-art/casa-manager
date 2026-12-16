@@ -318,4 +318,19 @@ exception when raise_exception then
 end $$;
 select pg_temp.check(true, 'STAFF chỉ gắn MISCODE thuộc danh mục chi nhánh của mình');
 reset role;
+-- 009: cùng MISCODE ở 2 chi nhánh (cán bộ chuyển chi nhánh) – mỗi chi nhánh giữ bản ghi riêng
+select pg_temp.login('00000000-0000-0000-0000-0000000000f1');
+do $$ begin
+  perform public.import_period('{"id":"2026-12-20","unit":"dong","file":"x","rows":[{"mis":"D01800420","cif":"Z","gl":"421100000","end":1}]}'::jsonb);
+  raise exception 'KIỂM TRA THẤT BẠI: CN02 nhập dòng của MISCODE chưa có trong danh mục CN02';
+exception when foreign_key_violation then null; end $$;
+select pg_temp.check(true, 'dòng CASA phải gắn MISCODE trong danh mục đúng chi nhánh');
+insert into public.employees (miscode, full_name) values ('D01800420', 'Chuyển sang CN02')
+  on conflict (branch_id, miscode) do update set full_name = excluded.full_name, active = true;
+select pg_temp.check((select count(*) from public.employees where miscode = 'D01800420') = 1,
+  'ADMIN CN02 thêm được cán bộ đã có ở CN01');
+reset role;
+select pg_temp.check((select count(*) from public.employees where miscode = 'D01800420') = 2
+  and (select full_name <> 'Chuyển sang CN02' from public.employees e join public.branches b on b.id = e.branch_id
+       where b.code = 'CN01' and miscode = 'D01800420'), 'bản ghi CN01 giữ nguyên họ tên');
 \echo 'TẤT CẢ KIỂM TRA CHI NHÁNH ĐỀU ĐẠT'

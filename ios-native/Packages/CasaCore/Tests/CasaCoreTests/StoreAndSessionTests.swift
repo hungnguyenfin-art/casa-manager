@@ -96,9 +96,19 @@ final class StoreTests: XCTestCase {
         try await store.upsertEmployee(mis: "d12345678", name: "Trần Mới")
         XCTAssertEqual(store.name("D12345678"), "Trần Mới")
         try await store.removeEmployee("D12345678")
-        XCTAssertEqual(store.name("D12345678"), "D12345678")
+        XCTAssertFalse(store.employees.contains { $0.mis == "D12345678" })
+        XCTAssertEqual(store.name("D12345678"), "Trần Mới", "kỳ cũ vẫn hiện họ tên ngay sau khi xoá")
+        XCTAssertEqual(store.formerEmployees.map(\.mis), ["D12345678"])
 
         try await store.loadDemo()
+        // Cán bộ có số liệu nhưng đã ngừng hoạt động vẫn có trong danh sách chọn (ghi "đã nghỉ").
+        let gone = try XCTUnwrap(store.report()?.staff.first?.mis)
+        try await store.removeEmployee(gone)
+        XCTAssertTrue(store.isFormer(gone))
+        XCTAssertTrue(store.staffChoices().contains { $0.mis == gone })
+        XCTAssertFalse(store.visibleEmployees.contains { $0.mis == gone })
+        try await store.upsertEmployee(mis: gone, name: "Quay lại")
+        XCTAssertFalse(store.isFormer(gone))
         let backup = try await store.backupData()
         let fresh = CasaStore(repository: try LocalRepository(directory: tempDir()), role: .admin, myMis: nil, isDemoMode: true)
         try await fresh.reload()
@@ -656,6 +666,13 @@ final class BranchTests: XCTestCase {
         try await repo.saveEmployees([Employee(mis: "D00000001", name: "A")], previous: [])
         let emps = try JSONSerialization.jsonObject(with: t.requests.last!.httpBody!) as! [[String: Any]]
         XCTAssertEqual(emps.first?["branch_id"] as? String, "b2")
+        XCTAssertEqual(query(t.requests.last!, "on_conflict"), "branch_id,miscode", "khoá theo chi nhánh")
+        let n = t.requests.count
+        try await repo.saveEmployees([Employee(mis: "D00000001", name: "A"), Employee(mis: "D00000002", name: "B")],
+                                     previous: [Employee(mis: "D00000001", name: "A")])
+        let sent = try JSONSerialization.jsonObject(with: t.requests.last!.httpBody!) as! [[String: Any]]
+        XCTAssertEqual(sent.map { $0["miscode"] as? String }, ["D00000002"], "chỉ gửi cán bộ mới/đổi tên")
+        XCTAssertEqual(t.requests.count, n + 1)
         try await repo.appendAudit(AuditEntry(t: "", role: "ADMIN", action: "x"))
         let a = try JSONSerialization.jsonObject(with: t.requests.last!.httpBody!) as! [String: Any]
         XCTAssertEqual(a["branch_id"] as? String, "b2")

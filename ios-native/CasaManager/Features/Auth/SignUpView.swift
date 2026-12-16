@@ -150,7 +150,7 @@ struct SignUpView: View {
                     }
                     .disabled(!canSubmit)
                 } footer: {
-                    Text("Sau khi gửi, quản trị viên chi nhánh sẽ duyệt và cấp quyền. Trước đó bạn chưa xem được số liệu.")
+                    Text("Sau khi gửi, quản trị tổng sẽ duyệt và cấp quyền. Trước đó bạn chưa xem được số liệu.")
                 }
             }
             .navigationTitle("Mở tài khoản mới")
@@ -196,7 +196,7 @@ struct SignUpView: View {
                 onDone("Đã gửi yêu cầu mở tài khoản cho \(sentTo). Quản trị viên chi nhánh sẽ duyệt và cấp quyền; sau đó bạn đăng nhập bằng email và mật khẩu vừa tạo.", sentTo)
                 dismiss()
             case .confirmEmail:
-                onDone("Đã tạo tài khoản. Hãy mở email gửi tới \(sentTo) và bấm liên kết xác nhận. Sau đó quản trị viên chi nhánh sẽ duyệt và cấp quyền.", sentTo)
+                onDone("Đã tạo tài khoản. Hãy mở email gửi tới \(sentTo) và bấm liên kết xác nhận. Sau đó quản trị tổng sẽ duyệt và cấp quyền.", sentTo)
                 dismiss()
             }
         } catch {
