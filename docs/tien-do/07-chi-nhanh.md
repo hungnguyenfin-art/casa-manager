@@ -26,5 +26,8 @@ Yêu cầu: "phần đăng ký tài khoản thêm mục chi nhánh, các account
 - Swift: 74/74 (thêm lọc theo chi nhánh, đổi chi nhánh + nhớ lựa chọn, ghi kèm chi nhánh, đăng ký bắt buộc chi nhánh, kiểm tra mã/tên).
 
 ## Trạng thái
-- Migration 008 **chưa áp dụng** lên Supabase thật: máy chủ yêu cầu xác nhận thao tác thay đổi cấu trúc – chờ chủ dự án đồng ý.
+- 16/12: **đã áp dụng** migration 008 lên Supabase thật (chủ dự án duyệt). Đối chiếu trước/sau: 17.755 dòng, tổng cuối kỳ
+  84.890.324.844, 3 bản, 10 cán bộ, 3 tài khoản, 7 nhật ký, 4 yêu cầu – giữ nguyên, tất cả gắn CN01. Quản trị tổng: 1 tài khoản.
+- Cảnh báo bảo mật Supabase: chỉ các mục đã biết (hàm security definer `my_role`… dùng cho RLS; `platform_admins` không có policy
+  là cố ý – không ai đọc trực tiếp được).
 - Chưa build Xcode / chưa thử trên iPhone.
